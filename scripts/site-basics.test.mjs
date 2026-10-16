@@ -1,6 +1,6 @@
 // The site's own basics, the ones a reader meets before any page (wf50):
 // the 404 a missing address gets, the sitemap robots.txt names, the icon a
-// phone puts on its home screen.
+// phone puts on its home screen, the one face the homepage preloads.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
@@ -31,4 +31,16 @@ test('the apple-touch-icon: a 180×180 opaque PNG, linked from every page', () =
   assert.equal(png.readUInt32BE(20), 180);
   assert.equal(png[25], 2, 'opaque: a transparent corner shows black on iOS');
   assert.match(source('src/layouts/Layout.astro'), /<link rel="apple-touch-icon" sizes="180x180" href="\/apple-touch-icon\.png" \/>/);
+});
+
+test('one face preloaded, on the homepage only: Fraunces roman latin, the film\'s first word', () => {
+  const home = source('src/pages/index.astro');
+  assert.match(home, /import frauncesRomanLatin from '\.\.\/assets\/fonts\/fraunces-roman-latin\.woff2\?url';/);
+  const preloads = home.match(/<link rel="preload"[^>]*as="font"[^>]*\/>/g) || [];
+  assert.deepEqual(preloads, ['<link rel="preload" href={frauncesRomanLatin} as="font" type="font/woff2" crossorigin />']);
+  // The file the stylesheet names for the film's face (roman, the whole
+  // weight axis, latin) — so the preload is the request the page uses.
+  assert.match(source('src/styles/fonts.css'), /font-style: normal;\s*font-weight: 400 900;\s*font-display: swap;\s*src: url\('\.\.\/assets\/fonts\/fraunces-roman-latin\.woff2'\)/);
+  // No other page and no other face (every face at once cost first paint).
+  assert.doesNotMatch(source('src/layouts/Layout.astro'), /as="font"/);
 });

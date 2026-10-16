@@ -14,9 +14,11 @@
    several round trips; where Google is slow or out of reach — mainland
    China without a VPN — the whole wait). The owner agreed to keep them
    here (2026-10-06, "可以"). Vite fingerprints them into /_astro/, which
-   public/_headers caches for a year, immutable. No preload: measured, a
-   preload made first paint 50–110 ms later on a phone's network (it takes
-   the bandwidth the page's own CSS needs).
+   public/_headers caches for a year, immutable. No preload of them all:
+   measured, it made first paint 50–110 ms later on a phone's network (it
+   takes the bandwidth the page's own CSS needs). One is preloaded, on the
+   homepage only: Fraunces roman latin, the film's first word
+   (src/pages/index.astro says why).
 
    To take a newer version of either family: fetch that css2 address with a
    current browser's user agent, download the files it names into
