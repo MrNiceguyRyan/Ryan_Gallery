@@ -5,4 +5,4 @@ Allow: /
 Disallow: /studio
 Disallow: /studio/
 
-Sitemap: https://ryangallery.com/sitemap-index.xml
+Sitemap: https://ryanxugallery.com/sitemap-index.xml

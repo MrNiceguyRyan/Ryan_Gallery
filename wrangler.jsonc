@@ -8,7 +8,12 @@
 	"assets": {
 		"directory": "./dist",
 		"binding": "ASSETS",
-		"run_worker_first": ["/api/*"]
+		"run_worker_first": ["/api/*"],
+		// An address the build has no file for gets the site's own 404 page
+		// (dist/404.html, src/pages/404.astro) with status 404 — not an empty
+		// 404, which leaves the reader on the browser's bare error page with
+		// no way back into the archive.
+		"not_found_handling": "404-page"
 	},
 	// The reports go to Workers Logs; invocation logs off: nothing about a
 	// request is kept but the report's own line.
@@ -39,7 +44,8 @@
 			"assets": {
 				"directory": "./dist",
 				"binding": "ASSETS",
-				"run_worker_first": ["/api/*"]
+				"run_worker_first": ["/api/*"],
+				"not_found_handling": "404-page"
 			},
 			"observability": {
 				"enabled": true,
