@@ -6049,6 +6049,20 @@ html[data-travel-plate-blank]::view-transition-old(travel-plate) {
   }
 }
 
+/* The pull down to close (Lightbox.tsx, a touch screen's): the controls go
+   as the photograph is drawn down (--lb-pull, 0–1), come back with it when
+   it is let go early, and a pull that closes hands them to the close below
+   from where they were. */
+#lightbox[data-pull="move"] .lightbox-chrome,
+#lightbox[data-pull="close"] .lightbox-chrome {
+  opacity: calc(1 - var(--lb-pull, 0));
+}
+#lightbox[data-pull="move"] .lightbox-chrome {
+  transition: none;
+}
+#lightbox[data-pull="settle"] .lightbox-chrome {
+  transition: opacity 280ms var(--ease-arrive);
+}
 /* The viewer's controls leave as soon as it is closing, so the photograph has
    the screen to itself for its flight home. The field and the frame are the
    subject of that half-second; the buttons are not. */

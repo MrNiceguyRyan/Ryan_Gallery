@@ -23,6 +23,9 @@ export async function getStaticPaths() {
 
 const { slug } = Astro.params;
 
+// Frame 01 (the cover) stands in its box as its blurred thumbnail and its
+// dominant colour (coverLqip, coverColor) until its file is in: on a slow
+// line it was a flat grey box for seconds (wf50, U2 #5).
 // Hydrate this story with only its own full photo set. The rest of the archive
 // is a lightweight index used solely for "Keep Reading"; serialising every
 // photograph twice made each standalone story pay for the entire site.
@@ -36,6 +39,8 @@ const [fetchedCollection, collectionIndex] = await Promise.all([
     "slug": slug.current,
     subtitle,
     "coverImageUrl": coverImage.asset->url,
+    "coverLqip": coverImage.asset->metadata.lqip,
+    "coverColor": coverImage.asset->metadata.palette.dominant.background,
     location,
     region,
     year,

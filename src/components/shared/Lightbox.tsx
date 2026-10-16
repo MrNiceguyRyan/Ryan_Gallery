@@ -1,12 +1,13 @@
 import { Fragment, useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
 import type { ReactNode } from 'react';
-import { motion, AnimatePresence, useIsPresent, useReducedMotion } from 'framer-motion';
+import { motion, AnimatePresence, animate, useIsPresent, useMotionValue, useReducedMotion } from 'framer-motion';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import type { Photo } from '../../types';
 import { photoAccessibleLabel, photoDescription } from '../../lib/narratives';
 import { Bi, T, useLang, useT } from '../../i18n/react';
 import { fileDims, lightboxImageSources, prepareLightboxImage } from '../../lib/lightboxImage';
 import { CSS_EASE, DUR, DUR_MS, EASE } from '../../lib/motion';
+import { pullAxis, pullCloses, pullGive, pullSpeed, type PullSample } from '../../lib/lightboxPull';
 
 /** The on-screen box of the frame the reader clicked, so the viewer can open
  *  out of it. `src` is the picture that frame was showing, already decoded
@@ -35,7 +36,14 @@ interface LightboxProps {
    * screen (a breakpoint-hidden cell), and the viewer then simply recedes.
    */
   resolveTarget?: (index: number) => LightboxTarget | null;
+  /** The frame now shown, after each page turn (the host keeps it in the
+   *  viewer's history entry). */
+  onIndexChange?: (index: number) => void;
 }
+
+/** The viewer's field at rest, and as it opens. */
+const FIELD = 'rgba(11, 14, 9, 0.97)';
+const FIELD_CLEAR = 'rgba(11, 14, 9, 0)';
 
 /** What moved the viewer to the next frame. A key gets its own, faster time. */
 type FrameSource = 'pointer' | 'key' | 'touch';
@@ -148,7 +156,7 @@ function CaptionSlot({ slot, value, valueZh, cue, className, valueClassName }: {
  * Shared Lightbox — fullscreen photo viewer
  * Keyboard ← → navigate · Escape close · touch swipe
  */
-export default function Lightbox({ photos, initialIndex, onClose, collectionName, collectionNameZh, origin, resolveTarget }: LightboxProps) {
+export default function Lightbox({ photos, initialIndex, onClose, collectionName, collectionNameZh, origin, resolveTarget, onIndexChange }: LightboxProps) {
   const t = useT();
   const lang = useLang();
   const [index, setIndex] = useState(initialIndex);
@@ -219,7 +227,17 @@ export default function Lightbox({ photos, initialIndex, onClose, collectionName
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  // The pull down to close, on a touch screen (src/lib/lightboxPull.ts; wf50,
+  // U1 #11 / U2 #13): its axis once decided, where it is, the finger's path.
+  const pullRef = useRef<{ axis: 'none' | 'y' | 'x'; y: number; scale: number; samples: PullSample[] } | null>(null);
+  // Where a pull that closed the viewer left the photograph: its flight home
+  // starts there.
+  const pulledRef = useRef<{ y: number; scale: number } | null>(null);
+  const settleRef = useRef(0);
   const reduce = useReducedMotion();
+  // The field, held as a value so a pull can thin it and the close carries
+  // on from there (framer animates this same value in and out).
+  const field = useMotionValue(reduce ? FIELD : FIELD_CLEAR);
   const stageRef = useRef<HTMLDivElement>(null);
   // A key riffle swaps the caption hard along with the frame; a rising line
   // under a held arrow reads as a strobe. Reduced motion zeroes it the same way.
@@ -285,17 +303,23 @@ export default function Lightbox({ photos, initialIndex, onClose, collectionName
     if (!node || reduce) return;
     const box = node.getBoundingClientRect();
     if (!box.width || !box.height) return;
+    // Pulled down to close: the box read is the pulled one; the flight is
+    // set from the stage's own place, and starts where the finger left it.
+    const pulled = pulledRef.current;
+    const pullY = pulled?.y ?? 0;
+    const pullScale = pulled?.scale ?? 1;
     if (!target) {
       // Nothing to fly to (the frame is hidden at this breakpoint): recede.
       node.style.transition = `transform 300ms ${CSS_EASE.arrive}, opacity 300ms ${CSS_EASE.arrive}`;
       node.style.transformOrigin = 'center';
-      node.style.transform = 'scale(0.965)';
+      node.style.transform = pulled ? `translate3d(0, ${pullY.toFixed(1)}px, 0) scale(${(pullScale * 0.965).toFixed(4)})` : 'scale(0.965)';
       node.style.opacity = '0';
       return;
     }
-    const scale = Math.max(0.05, target.box.width / box.width);
+    const restWidth = box.width / pullScale;
+    const scale = Math.max(0.05, target.box.width / restWidth);
     const dx = target.box.x + target.box.width / 2 - (box.x + box.width / 2);
-    const dy = target.box.y + target.box.height / 2 - (box.y + box.height / 2);
+    const dy = target.box.y + target.box.height / 2 - (box.y + box.height / 2 - pullY);
     node.style.transition = `transform 420ms ${CSS_EASE.arrive}`;
     node.style.transformOrigin = 'center';
     node.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${scale.toFixed(4)})`;
@@ -342,6 +366,15 @@ export default function Lightbox({ photos, initialIndex, onClose, collectionName
       cancel();
     };
   }, [requestedIndex, index, photos, retryAttempt, isPresent]);
+
+  const onIndexChangeRef = useRef(onIndexChange);
+  onIndexChangeRef.current = onIndexChange;
+  const shownIndexRef = useRef(initialIndex);
+  useEffect(() => {
+    if (shownIndexRef.current === index) return;
+    shownIndexRef.current = index;
+    onIndexChangeRef.current?.(index);
+  }, [index]);
 
   useEffect(() => {
     // One frame either side, and a second one in the direction of travel:
@@ -430,18 +463,104 @@ export default function Lightbox({ photos, initialIndex, onClose, collectionName
     }
   }, [index, requestedIndex]);
 
+  // The pull's give, written straight onto the stage, the field and the
+  // controls (no render per move).
+  const givePull = (y: number) => {
+    const node = stageRef.current;
+    const dialog = dialogRef.current;
+    if (!node || !dialog) return { y: 0, scale: 1 };
+    const give = pullGive(y, window.innerHeight);
+    node.style.transform = `translate3d(0, ${give.y.toFixed(1)}px, 0) scale(${give.scale.toFixed(4)})`;
+    field.set(`rgba(11, 14, 9, ${give.field.toFixed(3)})`);
+    dialog.style.setProperty('--lb-pull', give.chrome.toFixed(3));
+    return { y: give.y, scale: give.scale };
+  };
+  const endPull = (close: boolean) => {
+    const pull = pullRef.current;
+    pullRef.current = null;
+    const node = stageRef.current;
+    const dialog = dialogRef.current;
+    if (!pull || pull.axis !== 'y' || !node || !dialog) return;
+    if (close) {
+      // Its flight home starts where the finger left it (the exit, above);
+      // the controls go with the close's own fade.
+      pulledRef.current = { y: pull.y, scale: pull.scale };
+      dialog.dataset.pull = 'close';
+      onClose();
+      return;
+    }
+    // Let go early: back to rest, on the house ease (reduced motion: at
+    // once).
+    const settleMs = reduce ? 0 : 280;
+    dialog.dataset.pull = 'settle';
+    node.style.transition = `transform ${settleMs}ms ${CSS_EASE.arrive}`;
+    node.style.transform = 'translate3d(0, 0, 0) scale(1)';
+    dialog.style.setProperty('--lb-pull', '0');
+    void animate(field, FIELD, { duration: settleMs / 1000, ease: EASE.arrive });
+    window.clearTimeout(settleRef.current);
+    settleRef.current = window.setTimeout(() => {
+      if (pullRef.current?.axis === 'y') return;
+      node.style.transition = '';
+      node.style.transform = '';
+      delete dialog.dataset.pull;
+    }, settleMs + 20);
+  };
+  useEffect(() => () => window.clearTimeout(settleRef.current), []);
   const handleTouchStart = (e: React.TouchEvent) => {
     if (e.touches.length !== 1) {
+      // A second finger (a pinch) is not a pull.
       touchStartRef.current = null;
+      endPull(false);
       return;
     }
     const touch = e.touches[0];
     touchStartRef.current = { x: touch.clientX, y: touch.clientY };
+    pullRef.current = isPresent ? { axis: 'none', y: 0, scale: 1, samples: [{ t: e.timeStamp, y: touch.clientY }] } : null;
+  };
+  const handleTouchMove = (e: React.TouchEvent) => {
+    const start = touchStartRef.current;
+    const pull = pullRef.current;
+    const touch = e.touches[0];
+    if (!start || !pull || !touch || e.touches.length !== 1) return;
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    pull.samples.push({ t: e.timeStamp, y: touch.clientY });
+    if (pull.samples.length > 12) pull.samples.shift();
+    if (pull.axis === 'none') {
+      const isPull = pullAxis(dx, dy);
+      if (isPull === null) return;
+      if (isPull) {
+        pull.axis = 'y';
+        // The pull takes the stage from wherever it is (the opening flight
+        // included).
+        window.clearTimeout(settleTimerRef.current);
+        window.clearTimeout(settleRef.current);
+        const node = stageRef.current;
+        if (node) {
+          node.style.transition = 'none';
+          node.style.transformOrigin = 'center';
+        }
+        if (dialogRef.current) dialogRef.current.dataset.pull = 'move';
+      } else {
+        pull.axis = 'x';
+        return;
+      }
+    }
+    if (pull.axis !== 'y') return;
+    const given = givePull(dy);
+    pull.y = given.y;
+    pull.scale = given.scale;
   };
   const handleTouchEnd = (e: React.TouchEvent) => {
     const start = touchStartRef.current;
     const touch = e.changedTouches[0];
     touchStartRef.current = null;
+    const pull = pullRef.current;
+    if (pull?.axis === 'y') {
+      endPull(pullCloses(pull.y, pullSpeed(pull.samples, e.timeStamp), window.innerHeight));
+      return;
+    }
+    pullRef.current = null;
     if (!start || !touch) return;
 
     const diffX = start.x - touch.clientX;
@@ -466,7 +585,7 @@ export default function Lightbox({ photos, initialIndex, onClose, collectionName
       className="fixed inset-0 z-[60] flex items-center justify-center"
       // zoom-out is the whole "click anywhere to close" hint; the two
       // stopPropagation subtrees below set themselves back to default.
-      style={{ cursor: 'zoom-out' }}
+      style={{ cursor: 'zoom-out', backgroundColor: field }}
       // The field is a property of this element, not a class, so it can
       // fade on its own while the photograph stays solid: opacity compounds
       // through a parent, so a root that fades takes the travelling picture
@@ -483,11 +602,11 @@ export default function Lightbox({ photos, initialIndex, onClose, collectionName
       // them, and a black `initial`/`exit` would tint the 0.32s ramps.
       // Linear: on the house ease the field emptied in 150ms and the flight
       // then finished over a page that was already fully back.
-      initial={reduce ? false : { opacity: 1, backgroundColor: 'rgba(11, 14, 9, 0)' }}
-      animate={{ opacity: 1, backgroundColor: 'rgba(11, 14, 9, 0.97)' }}
+      initial={reduce ? false : { opacity: 1, backgroundColor: FIELD_CLEAR }}
+      animate={{ opacity: 1, backgroundColor: FIELD }}
       exit={{
         opacity: [1, 1, 0],
-        backgroundColor: 'rgba(11, 14, 9, 0)',
+        backgroundColor: FIELD_CLEAR,
         transition: reduce
           ? { duration: 0 }
           : {
@@ -498,8 +617,12 @@ export default function Lightbox({ photos, initialIndex, onClose, collectionName
       transition={reduce ? { duration: 0 } : { backgroundColor: { duration: DUR.swap, ease: 'linear' } }}
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
       onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
-      onTouchCancel={() => { touchStartRef.current = null; }}
+      onTouchCancel={() => {
+        touchStartRef.current = null;
+        endPull(false);
+      }}
     >
       <span className="sr-only" aria-live="polite" aria-atomic="true">
         {t('lightbox.showing', { label: currentPhotoLabel })}

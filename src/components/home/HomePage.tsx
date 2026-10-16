@@ -56,7 +56,15 @@ import {
 } from '../../lib/explorer';
 import { recentreShown, recentreTarget } from '../../lib/explorerDrift';
 import { keepExplorerPlace, keptExplorerPlace, markPassTorn, restoredPlace } from '../../lib/reelVisit';
+import { popLayer, pushLayer, replaceLayer, settleEntry, storyPath, subscribeLayers, type Layer } from '../../lib/layerHistory';
 import { ENTRY, ENTRY_FINISH, ENTRY_SPAN, finishEntry as finishEntryPlan } from '../../lib/explorerCamera';
+
+/** A story's history entry (src/lib/layerHistory.ts). */
+const storyLayer = (collection: Collection): Layer => ({
+  k: 'story',
+  id: collection._id,
+  ...(collection.slug ? { slug: collection.slug } : null),
+});
 
 // Keep parsing separate from mounting. The handoff can warm these chunks while
 // the opening is settling without creating Mapbox's WebGL context or mounting
@@ -509,10 +517,22 @@ export default function HomePage({ collections }: Props) {
   // opens on the list every time.
   const [listOpen, setListOpen] = useState(false);
   const [panelView, setPanelView] = useState<PanelView>('places');
-  const openPanel = useCallback((open: boolean) => {
+  const listOpenRef = useRef(listOpen);
+  listOpenRef.current = listOpen;
+  const showPanel = useCallback((open: boolean) => {
+    listOpenRef.current = open;
     setListOpen(open);
     if (open) setPanelView('places');
   }, []);
+  // The panel is a history entry (src/lib/layerHistory.ts): Back puts it
+  // away; put away in the page, its entry is stepped back over.
+  const openPanel = useCallback((open: boolean) => {
+    if (open !== listOpenRef.current) {
+      if (open) pushLayer({ k: 'panel' });
+      else popLayer('panel');
+    }
+    showPanel(open);
+  }, [showPanel]);
   // A sequence per gesture: a gesture's later steps (after the admission) are
   // dropped when another gesture has come since.
   const gestureRef = useRef(0);
@@ -607,7 +627,7 @@ export default function HomePage({ collections }: Props) {
     return { chapter, returnFocus, origin, imageUrl, dockedCover };
   }, []);
 
-  const openCollection = useCallback((collection: Collection, captured?: StoryCapture) => {
+  const openCollection = useCallback((collection: Collection, captured?: StoryCapture, fromHistory = false) => {
     const at = captured ?? captureStory(collection);
     storyReturnFocusRef.current = at.returnFocus;
     storySharedImageUrlRef.current = at.imageUrl;
@@ -625,6 +645,10 @@ export default function HomePage({ collections }: Props) {
     storyOpenRef.current = true;
     storyOpenedIdRef.current = collection._id;
     storySourceChapterIdRef.current = at.chapter?.id ?? `archive-item-${collection._id}`;
+    // The story is a history entry at its own page's address
+    // (src/lib/layerHistory.ts): Back closes it; the address bar is the
+    // story's link. Opened by Forward, its entry is already there.
+    if (!fromHistory) pushLayer(storyLayer(collection), collection.slug ? storyPath(collection.slug) : undefined);
     clearStoryCovered();
     setStoryClosing(false);
     setSelectedCollection(collection);
@@ -1210,7 +1234,7 @@ export default function HomePage({ collections }: Props) {
   }, [listOpen]);
 
   // ── The story ──
-  const closeCollection = useCallback(() => {
+  const closeStory = useCallback(() => {
     const opened = storyOpenedIdRef.current;
     const onScreen = selectedCollectionRef.current;
     // The ticket the story was opened from has its stub back, whole, before
@@ -1234,13 +1258,30 @@ export default function HomePage({ collections }: Props) {
     setStoryClosing(true);
     setSelectedCollection(null);
   }, [clearStoryCovered, nextFlight, placeIds]);
+  // Closed in the page (Back, Esc): its entry is stepped back over too.
+  const closeCollection = useCallback(() => {
+    popLayer('story');
+    closeStory();
+  }, [closeStory]);
+  // Turned to the next story: the same entry, at that story's address.
   const selectCollectionWithinStory = useCallback((collection: Collection) => {
+    replaceLayer('story', storyLayer(collection), collection.slug ? storyPath(collection.slug) : undefined);
     setSelectedCollection(collection);
   }, []);
+  // A story Forward asked for while the last one was still closing: opened
+  // once that close is done.
+  const storyAskedRef = useRef<Collection | null>(null);
   const finishStoryClose = useCallback(() => {
     storyOpenRef.current = false;
     clearStoryCovered();
     setStoryClosing(false);
+    const asked = storyAskedRef.current;
+    storyAskedRef.current = null;
+    if (asked) {
+      window.requestAnimationFrame(() => {
+        if (!storyOpenRef.current && explorerRef.current.phase === 'explore') openCollection(asked, undefined, true);
+      });
+    }
     document.querySelectorAll<HTMLElement>('[data-story-source]').forEach((node) => {
       delete node.dataset.storySource;
     });
@@ -1273,7 +1314,46 @@ export default function HomePage({ collections }: Props) {
     window.requestAnimationFrame(() => {
       window.requestAnimationFrame(restoreFocus);
     });
-  }, [clearStoryCovered]);
+  }, [clearStoryCovered, openCollection]);
+
+  // ── Back and Forward over the page's layers (src/lib/layerHistory.ts) ──
+  // An entry says what is open — the panel, a story, the viewer (that one is
+  // MagazineLayout's) — and the page is made to agree: Back closes with each
+  // layer's own close, Forward opens again. Only on the explorer. The entry
+  // this page arrives on is put back to the page alone: it opens nothing
+  // there by itself.
+  const historyApplyRef = useRef<(layers: readonly Layer[]) => boolean>(() => false);
+  historyApplyRef.current = (layers) => {
+    if (explorerRef.current.phase !== 'explore') return false;
+    let changed = false;
+    const wanted = layers.find((layer): layer is Extract<Layer, { k: 'story' }> => layer.k === 'story') ?? null;
+    const shown = selectedCollectionRef.current;
+    if (!wanted) {
+      storyAskedRef.current = null;
+      if (shown) {
+        closeStory();
+        changed = true;
+      }
+    } else if (!shown || shown._id !== wanted.id) {
+      const collection = activeCollections.find((city) => city._id === wanted.id) ?? null;
+      if (collection) {
+        if (shown) setSelectedCollection(collection);
+        else if (storyOpenRef.current) storyAskedRef.current = collection;
+        else openCollection(collection, undefined, true);
+        changed = true;
+      }
+    }
+    const panel = layers.some((layer) => layer.k === 'panel');
+    if (panel !== listOpenRef.current) {
+      showPanel(panel);
+      changed = true;
+    }
+    return changed;
+  };
+  useEffect(() => {
+    settleEntry();
+    return subscribeLayers((layers) => historyApplyRef.current(layers));
+  }, []);
   // The atlas keeps rendering while the story panel rises over it and while
   // it drops; it pauses only once the overlay fully covers it.
   const [atlasPaused, setAtlasPaused] = useState(false);
@@ -1546,9 +1626,9 @@ export default function HomePage({ collections }: Props) {
   const stepToRef = useRef(stepTo);
   stepToRef.current = stepTo;
   const leave = useCallback(() => {
-    setListOpen(false);
+    openPanel(false);
     dispatchRef.current({ type: 'leave' });
-  }, []);
+  }, [openPanel]);
   // The wordmark: back to the start. On the entrance it is already there
   // (one screen, never scrolled by hand).
   const toStart = useCallback(() => {
@@ -1881,6 +1961,7 @@ export default function HomePage({ collections }: Props) {
             entryMode="cover"
             entryOrigin={desktopLayout ? plateOriginRef.current ?? undefined : undefined}
             onCovered={markStoryCovered}
+            coverStandIn={storySharedImageUrlRef.current || undefined}
           />
         )}
       </AnimatePresence>

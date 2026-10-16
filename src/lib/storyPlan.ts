@@ -36,6 +36,7 @@ export interface StoryPhotoLike {
 }
 
 const ASSET_HASH = /[0-9a-f]{40}/;
+const assetHash = (url: string | undefined | null) => (url ? ASSET_HASH.exec(url)?.[0] ?? '' : '');
 const FILE_DIMS = /-(\d+)x(\d+)\.[a-z0-9]+(?:$|\?)/i;
 
 /** A photograph's width / height: its Sanity dimensions, else the size in its
@@ -66,6 +67,25 @@ export function storyFrames<T extends StoryPhotoLike>(photos: readonly T[] | nul
   if (at <= 0) return source;
   const [lead] = source.splice(at, 1);
   return [lead, ...source];
+}
+
+/** Frame 01's box before its own file has arrived (wf50, U2 #5: on a slow
+ *  line it was a flat grey box for seconds): a picture of the same
+ *  photograph — the cover already drawn on the page the story opened from
+ *  (`drawn`, its decoded file's address), else Sanity's blurred thumbnail —
+ *  over its dominant colour. Only when frame 01 is the cover (by its asset
+ *  hash, as storyFrames finds it): any other picture would be a wrong one. */
+export interface HeroStandIn { image: string; color: string }
+export function heroStandIn(
+  opener: StoryPhotoLike | undefined,
+  story: { coverImageUrl?: string | null; coverLqip?: string | null; coverColor?: string | null },
+  drawn?: string,
+): HeroStandIn | null {
+  const hash = assetHash(opener?.imageUrl);
+  if (!hash || hash !== assetHash(story.coverImageUrl)) return null;
+  const image = (drawn && assetHash(drawn) === hash ? drawn : '') || story.coverLqip || '';
+  const color = story.coverColor || '';
+  return image || color ? { image, color } : null;
 }
 
 // ── The plan ──
