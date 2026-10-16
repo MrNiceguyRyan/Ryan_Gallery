@@ -1,13 +1,15 @@
-// A page's own error report (src/lib/errorReport.ts, worker/index.ts): the
-// head script sends at most five reports a page load, each error once, only
-// on the site's own hosts, nothing that names the reader; the worker writes
-// one clipped line to its log and serves every other request from the build.
+// A page's own error report (src/lib/errorReport.ts, worker/index.ts,
+// worker/report.ts): the head script sends at most five reports a page load,
+// each error once, only on the site's own hosts, nothing that names the
+// reader; the worker writes one clipped line to its log and serves every
+// other request from the build.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { errorReportScript, ERROR_REPORT_MAX, ERROR_REPORT_PATH } from '../src/lib/errorReport.ts';
-import worker, { reportLine, MAX_REPORT_BYTES } from '../worker/index.ts';
+import worker from '../worker/index.ts';
+import { reportLine, MAX_REPORT_BYTES } from '../worker/report.ts';
 
 const source = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -95,4 +97,8 @@ test('wiring: first in every page\'s head; only /api/* runs the worker; invocati
   assert.equal((config.match(/"run_worker_first": \["\/api\/\*"\]/g) || []).length, 2, 'production and preview');
   assert.equal((config.match(/"logs": \{ "invocation_logs": false \}/g) || []).length, 2);
   assert.equal((config.match(/"binding": "ASSETS"/g) || []).length, 2);
+  // The worker's entry exports its handler and nothing else: the runtime
+  // reads each export of the entry as a handler (a constant stops it).
+  const entry = source('worker/index.ts');
+  assert.deepEqual(entry.match(/^export .*/gm), ['export default {']);
 });

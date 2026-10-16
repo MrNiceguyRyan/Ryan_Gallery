@@ -268,10 +268,13 @@ export const zh: Record<keyof typeof en, string> = {
   'pass.value.boarding': '现在',
   'cover.listJoin': '{a}、{b}和{c}',
   'cover.kicker': '影像档案',
-  'cover.xl': '{ryan} {xu}，一台{camera}，{br}和我{travel}过的地方。',
+  // (\u2060, a word joiner: "一台" and its noun are one phrase, never split
+  // across two lines — src/lib/boardingPass.ts coverWords.)
+  'cover.xl': '{ryan} {xu}，一台\u2060{camera}，{br}和我{travel}过的地方。',
   'cover.land.camera': '相机',
   'cover.land.travel': '旅行',
-  'cover.figures': '{places} 个地点。{frames} 帧。',
+  // (A figure and its measure word: a no-break space, as in "年" below.)
+  'cover.figures': '{places}\u00a0个地点。{frames}\u00a0帧。',
   'cover.whereWhen': '{regions}，{years}\u00a0年。',
   'cover.kept': '相机留下的，成了这份{archive}——光线、土地，以及一路相随的{thought}。',
   'cover.land.archive': '档案',

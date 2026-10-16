@@ -200,6 +200,19 @@ html:is([data-reel='reel'], [data-reel='flight'], [data-reel='landed']) .entranc
 .ec-pass[data-assembling] .bp:not([data-stub]) .bp-half--stub > .bp-shadow:not(.bp-shadow--tear) { visibility: visible; }
 @media (prefers-reduced-motion: reduce) {
   .entrance[data-compose='play'] :is(.ec-w, .ec-p, .ec-found) { animation: none; }
+  /* Under reduced motion the film is a still, and it is opaque: the cover
+     need not wait under it. At the cut it is all there — the words and the
+     pass — not the page's empty ground for a frame or two, then the words,
+     then the pass (the island's state catching up). Values, not structure:
+     the same states, shown. */
+  html:is([data-reel='reel'], [data-reel='flight'], [data-reel='landed']) .entrance:not([data-compose]) :is(.ec-w, .ec-p, .ec-found:not([data-flown])),
+  .entrance[data-compose='wait'] :is(.ec-w, .ec-p, .ec-found:not([data-flown])) {
+    opacity: 1;
+  }
+  html:is([data-reel='reel'], [data-reel='flight'], [data-reel='landed']) .entrance:not([data-compose]) .ec-pass,
+  .entrance:is([data-compose='wait'], [data-compose='play']) .ec-pass:not([data-assembling]) {
+    visibility: visible;
+  }
 }
 
 /* The words flying onto the pass (entranceMotion.ts, assemblePass): twins

@@ -808,8 +808,16 @@ test('中: the cover in Chinese keeps every landing slot, breaks like Chinese, a
   // closing mark, never inside a phrase, never between a figure and its
   // unit (a no-break space).
   const words = P.coverWords(zh[1].pieces).map((w) => w.map((p) => p.text).join(''));
-  assert.deepEqual(words, ['Ryan', 'Xu，', '一台', '相机，', '', '和我', '旅行', '过的地方。']);
-  // (Phrases, not characters: "一台" is never split across two lines.)
+  assert.deepEqual(words, ['Ryan', 'Xu，', '一台相机，', '', '和我', '旅行', '过的地方。']);
+  // (Phrases, not characters: "一台" is never split across two lines, nor
+  // from its noun — the copy's word joiner sets "一台" and the landed 相机
+  // as one word, as "a camera" in English; the joiner itself is not set.)
+  const camera = P.coverWords(zh[1].pieces)[2];
+  assert.deepEqual(camera, [{ text: '一台', tight: true }, { text: '相机', land: 'camera' }, { text: '，' }]);
+  assert.ok(zh.every((b) => P.coverWords(b.pieces).flat().every((p) => !p.text.includes('\u2060'))));
+  // A figure and its measure word, the same (a no-break space).
+  const figures = P.coverWords(zh[2].pieces).map((w) => w.map((p) => p.text).join(''));
+  assert.deepEqual(figures, ['6\u00a0个地点。', '58\u00a0帧。']);
   const kept = P.coverWords(zh[4].pieces).map((w) => w.map((p) => p.text).join(''));
   assert.deepEqual(kept, ['相机留下的，', '成了这份', '档案——', '光线、', '土地，', '以及一路相随的', '思考。']);
   const where = P.coverWords(zh[3].pieces).map((w) => w.map((p) => p.text).join(''));

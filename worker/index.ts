@@ -13,42 +13,15 @@
 // cookie, no query string; invocation logs are off (wrangler.jsonc), so
 // nothing about the request is kept but this line.
 
+// The report's reading (./report.ts) is a module of its own: this file, the
+// worker's entry, exports its handler and nothing else — the Workers runtime
+// reads every export of the entry as a handler, and a constant there stops
+// it starting at all (`wrangler dev`: "Incorrect type for map entry
+// 'MAX_REPORT_BYTES'").
+import { reportLine } from './report.ts';
+
 interface Env {
   ASSETS: { fetch: (request: Request) => Promise<Response> };
-}
-
-/** The most of a report that is read. */
-export const MAX_REPORT_BYTES = 4096;
-
-const text = (value: unknown, max: number) => (typeof value === 'string' ? value.slice(0, max) : undefined);
-const num = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? Math.round(value * 100) / 100 : undefined);
-
-/** The line written to the log for a report (or null: not a report). */
-export function reportLine(raw: string): string | null {
-  let body: Record<string, unknown>;
-  try {
-    const parsed = JSON.parse(raw.slice(0, MAX_REPORT_BYTES));
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
-    body = parsed as Record<string, unknown>;
-  } catch {
-    return null;
-  }
-  const msg = text(body.msg, 300);
-  if (!msg) return null;
-  return JSON.stringify({
-    kind: 'client-error',
-    msg,
-    at: text(body.at, 200),
-    stack: text(body.stack, 1200),
-    page: text(body.page, 120),
-    lang: text(body.lang, 8),
-    ua: text(body.ua, 220),
-    vw: num(body.vw),
-    vh: num(body.vh),
-    dpr: num(body.dpr),
-    t: num(body.t),
-    build: text(body.build, 24),
-  });
 }
 
 export default {

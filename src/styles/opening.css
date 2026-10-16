@@ -2864,4 +2864,15 @@ html[data-reel='skip'] .of-skip { display: none; }
   .of-proof,
   .of-proof-marks { opacity: 0; visibility: hidden; }
   html[data-opening] .of-frame__vignette::before { animation: none; }
+  /* The failsafe is a wait, not a motion: global.css's guard zeroes every
+     animation's delay, which let the page through at once — the olive page
+     and the wordmark — until the island was up and the still came back
+     (150 ms on a fast line, seconds on a slow one). Its 12 s are kept (the
+     Skip pill's own entrance still cuts in at once). */
+  html[data-opening='']:not([data-reel='skip']) .opening { animation-delay: 12s !important; }
+  html[data-opening='']:not([data-reel='skip']) .of-skip { animation-delay: 0s, 12s !important; }
+  html[data-opening=''][data-reel='reel'] nav[data-site-nav] { animation-delay: 12s !important; }
+  /* And a paint before the parser has reached the film is the still's
+     dark, not the olive page (as the proof's newsprint is, above). */
+  html[data-opening=''] body { background-color: #171b15; }
 }

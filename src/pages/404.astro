@@ -42,7 +42,9 @@ import { i18nAttrs, tr } from '../i18n/dict';
         <span class="h-1.5 w-1.5 rounded-full bg-[#D2FF00] shadow-[0_0_12px_rgba(210,255,0,0.5)]"></span>
         <T k="404.kicker" />
       </div>
-      <h1 class="max-w-[9ch] text-balance font-serif text-[clamp(3.5rem,10vw,9rem)] uppercase leading-[0.82] tracking-[-0.055em] text-[#F4F4ED]">
+      {/* keep-all: the Chinese headline breaks only where its copy says
+          (core.ts 404.headline), never inside a phrase; Latin is untouched. */}
+      <h1 class="max-w-[9ch] text-balance break-keep font-serif text-[clamp(3.5rem,10vw,9rem)] uppercase leading-[0.82] tracking-[-0.055em] text-[#F4F4ED]">
         <T k="404.headline" />
       </h1>
       <div class="mt-10 flex flex-col items-start gap-8 md:mt-14 md:flex-row md:items-end md:justify-between">

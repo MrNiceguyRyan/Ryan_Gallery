@@ -106,6 +106,9 @@ const notesSample = process.env.NOTES_SAMPLE === '1' || undefined;
     <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=3" />
     <link rel="icon" type="image/x-icon" href="/favicon.ico?v=3" sizes="32x32" />
     <link rel="shortcut icon" href="/favicon.ico?v=3" />
+    {/* A phone's home screen and share sheet: the same aperture, 180 px,
+        square to the edge (iOS rounds its own corners). */}
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     {/* Sanity CDN — every image on the site comes through here, so warm the TLS */}
     <link rel="preconnect" href="https://cdn.sanity.io" crossorigin />
     {/* mapbox preconnect only on /travel */}

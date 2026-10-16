@@ -12,6 +12,9 @@ import '../styles/entrance.css';
 import { fetchSanityWithRetry } from '../lib/sanityFetch';
 import { withSampleChapters } from '../lib/storyChaptersSample';
 import { COLLECTION_ZH_FIELDS, withZh } from '../i18n/content';
+// The film's first word's face (ARCHIVE, Fraunces 900, latin): the same file
+// fonts.css names, so the preload below is the request the page uses.
+import frauncesRomanLatin from '../assets/fonts/fraunces-roman-latin.woff2?url';
 
 // ─── GROQ: All collections with photos + location data ───
 // `chapters`: the story's optional sub-chapters, each with its photographs as
@@ -75,6 +78,16 @@ const openingPictures = pickPictures(Array.isArray(collections) ? collections : 
 <Layout dark={true}>
   <Fragment slot="head">
     <link rel="preconnect" href="https://api.mapbox.com" crossorigin />
+    {/* One face, preloaded: the film's first word. Found only from the
+        stylesheet, it came last — on a phone's Fast 3G at 5.2 s, so ARCHIVE
+        printed at 2.5 s in a stand-in serif and the film's first act played
+        in it until the swap (and its shift: CLS 0.19). Preloaded, it is in
+        at 2.5 s and the word prints once, in its own face (6 loads in 6,
+        Fast 3G and 4G); the first paint comes 0.15–0.2 s later (its bytes
+        share the line with the stylesheet). Only this one: Space Grotesk
+        too cost another 0.13 s for no word sooner, and every face at once
+        cost first paint more (fonts.css). wf50/S, 2026-10-16. */}
+    <link rel="preload" href={frauncesRomanLatin} as="font" type="font/woff2" crossorigin />
     {/* The opening film covers the first screen from the first paint: say so
         before anything paints (html[data-opening] shows its layer, the
         opening words' entrance waits under it). On a second view in the same
