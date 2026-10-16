@@ -157,7 +157,9 @@ test('RouteAtlas wiring keeps the camera, the reader and network-warning lifecyc
   // A late load or a story's close resumes on the place in hand (never a
   // replayed flight), and a move asked for before the map could move is
   // taken up when it can.
-  assert.match(source, /const held = currentRef\.current;\s+if \(held && !flying\) \{\s+plant\(held\);/);
-  assert.match(source, /const pending = flightRef\.current;\s+if \(pending && pending\.token !== answeredFlightRef\.current\)/);
+  // (A new layout first sets the place in hand on it, as a fresh load does:
+  // explorer-drift.test.mjs, "a new size".)
+  assert.match(source, /const held = currentRef\.current;\s+if \(held && !flying\) \{\s+const index = indexOf\(held\);\s+if \(reframe && !resumed && index >= 0\) \{[\s\S]*?\}\s+plant\(held\);/);
+  assert.match(source, /const pending = flightRef\.current;[\s\S]{0,900}?if \(pending && pending\.token !== answeredFlightRef\.current\)/);
   assert.match(source, /mapEligible && !mapLoaded && mapLoadDelayed/);
 });

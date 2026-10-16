@@ -70,10 +70,11 @@ const META_TOP = 84;
 // landing whose shield below the place would sit under the line below.
 const META_ABOVE = 66;
 // The readouts' boxes, DERIVED from their text (never measured: they are
-// set every frame of a flight): the label face at 10px, 0.08em tracking,
-// measured 6.4px a character, 10px a line; the leg's dot and its gap 14px.
-const READOUT_CHAR_PX = 6.4;
-const READOUT_LINE_PX = 10;
+// set every frame of a flight): the label face at 11px, 0.08em tracking,
+// 7.04px a character (measured 6.4 at 10px), 11px a line; the leg's dot and
+// its gap 14px.
+const READOUT_CHAR_PX = 7.04;
+const READOUT_LINE_PX = 11;
 const META_DOT_PX = 14;
 /** A readout this close to a shield (px) steps back from it. */
 const YIELD_PAD = 6;

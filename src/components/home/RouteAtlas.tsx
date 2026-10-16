@@ -100,10 +100,12 @@ import {
   EXPLORE_PITCH,
   EXPLORE_ZOOM,
   READER_ZOOM,
+  heldPadding,
   planFlight,
+  planTip,
   planSwitch,
 } from '../../lib/explorerCamera';
-import { ATLAS_IDLE_EVENT, ENTRY_LANDED_EVENT, PHONE_CARD, entryLandsAt, phoneFocalY, phoneStubRect, phoneTicketScale, setEntryLandsAt } from '../../lib/explorer';
+import { ATLAS_DRAWN_EVENT, ATLAS_IDLE_EVENT, ENTRY_LANDED_EVENT, PHONE_CARD, entryLandsAt, phoneFocalY, phoneStubRect, phoneTicketScale, setEntryLandsAt } from '../../lib/explorer';
 import { drifted as viewDrifted, holds, mapView, offerOf, overLimb, phoneView, plateAt } from '../../lib/explorerDrift';
 import { viewport } from '../../lib/viewport';
 import { holdMapPixelRatio, releaseMapPixelRatio } from '../../lib/mapPixelRatio';
@@ -404,10 +406,6 @@ const GLOBE_TIP_FROM = 0.2;
 // set down under a dip. From above it the descent was all but down (the
 // sine's last 3% moves the zoom by under a hundredth of a level).
 const ENTRY_CUT_BELOW = 0.97;
-// A flight that has to tip (the pitch is held at every zoom, so only a
-// camera set square by something else ever does) tips once it is down, no
-// faster than this at its steepest.
-const TIP_DEG_PER_S = 15;
 // The archive's air: a long flight's apex sees the planet's edge through it.
 // Owner, 2026-09-28 (背景很暗): the far land used to fog toward near-black
 // (#1B2319), so every chapter with the horizon in view — the Florida and New
@@ -716,6 +714,23 @@ function addAtlasMarks(
   });
 }
 
+// ── The basemap's own names ── (the towns, the states, the seas: Mapbox's
+// labels, restyled at the map's load). Quiet, below the page's own type, in
+// the map's white ink — never lime. Owner, 2026-10-16 (看不清就加深): at a
+// sage ink (#AEB5A6) printed at 0.2–0.26 over the photograph they read at
+// 1.3–1.5:1 (Jacksonville, Tallahassee, GEORGIA, Albany on the calm globe —
+// the audit of 2026-10-15). A bone ink, firmer, on a closer, darker halo
+// (the halo is printed at the text's own opacity) holds them at 3:1 and
+// more over the satellite (wf50 E, labels.py: each label's glyphs against
+// the ground in and round its box).
+const BASEMAP_TYPE = {
+  ink: '#ECECE3',
+  halo: 'rgba(14, 18, 12, 0.78)',
+  haloWidth: 1.25,
+  haloBlur: 1,
+  opacity: { atlas: 0.7, place: 0.76, other: 0.66 },
+} as const;
+
 // The phone's shields, css px (the desktop's SHIELD_MAP_PX is 34).
 const SHIELD_PHONE_PX = 26;
 // Where the phone's camera waits while the entrance is read (the torn pass
@@ -728,6 +743,9 @@ const PHONE_APPROACH_ZOOM = 3.2;
 // A camera run torn down this soon after a resize is torn down by the new
 // layout (a flight between places then resumes on it).
 const RELAYOUT_MS = 500;
+// A window's resize is over once it has not changed for this long: the layout
+// is made once more from its final size (a drag's frames each made one).
+const RESIZE_SETTLE_MS = 220;
 // The fastest the veil (and the grade's exit, and the planet light's fade)
 // follow the camera's zoom, per ms: 0.075 of a zoom level a frame keeps the
 // steepest key under 0.07 of opacity a frame, about 2 L on the map. A long
@@ -947,6 +965,7 @@ export default function RouteAtlas({
   const classicMapFrameRef = useRef<Process | null>(null);
   const interfaceIntroPlayedRef = useRef(false);
   const viewportWidthRef = useRef(0);
+  const viewportHeightRef = useRef(0);
   const cameraSyncedRef = useRef(false);
   // What the globe's camera and the planet light share (see GlobeChannel).
   // One object for the component's life: it outlives the camera effect's
@@ -1025,6 +1044,13 @@ export default function RouteAtlas({
   // the reader had taken the map (the place gone to was left off the screen
   // and let go: Zion → Bryce Canyon, 1728 → 1280 mid-turn).
   const relayoutAtRef = useRef(Number.NEGATIVE_INFINITY);
+  // The place in hand is to be set again on a new layout (a phone turned, a
+  // window resized): the camera's next run cuts onto it as a fresh load
+  // frames it — its next runs within RELAYOUT_MS too (a resize re-runs the
+  // camera more than once as the layout comes in: the canvas's reach past
+  // the atlas, the phone's card), and the first run after a resize made
+  // while the camera was held (under a story) whenever that comes.
+  const reframeRef = useRef({ pending: false, at: Number.NEGATIVE_INFINITY });
   const flightHandlerRef = useRef<((next: AtlasFlight) => void) | null>(null);
   // The move asked for as of the latest render (before its effect has taken
   // it up): a reader's move read in between — the tail of a drag's inertia
@@ -1829,25 +1855,67 @@ export default function RouteAtlas({
 
   useEffect(() => {
     let frame = 0;
+    let heightFrame = 0;
+    let settle = 0;
     viewportWidthRef.current = window.innerWidth;
+    viewportHeightRef.current = window.innerHeight;
+    // A phone's toolbar shown or hidden (its height alone changes): the
+    // canvas follows the screen's height — Safari's and Chrome's toolbars
+    // going left an 86 px band of nothing drawn at the foot of the map for
+    // seconds (664 → 750, the audit of 2026-10-15) — and the camera is kept:
+    // the padding takes the change up on the side away from the top, so the
+    // ground under the nav does not move. (Not in a flight: a padding set
+    // stops it. A flight lands on its own padding, the same band's middle.)
+    const followHeight = () => {
+      heightFrame = 0;
+      const map = mapRef.current?.getMap();
+      if (!map) return;
+      const before = map.getCanvas().clientHeight;
+      map.resize();
+      const change = map.getCanvas().clientHeight - before;
+      if (!change || map.isMoving()) return;
+      const pad = map.getPadding();
+      map.setPadding({ ...pad, ...heldPadding(pad, change) });
+    };
     const resize = () => {
       const nextWidth = window.innerWidth;
-      // Mobile browser chrome changes only the visual viewport's height while
-      // it shows and hides: that is no new layout for the map.
-      if (mobile && Math.abs(nextWidth - viewportWidthRef.current) < 1) return;
+      const nextHeight = window.innerHeight;
+      const widthChanged = Math.abs(nextWidth - viewportWidthRef.current) >= 1;
+      if (!widthChanged && Math.abs(nextHeight - viewportHeightRef.current) < 1) return;
       viewportWidthRef.current = nextWidth;
+      viewportHeightRef.current = nextHeight;
       // (Marked at once: whatever the new size re-runs the camera for, in
-      // this frame or the next, it is a new layout.)
+      // this frame or the next, it is a new layout — and no move the map
+      // makes on the way is the reader's: `readDrift`.)
       relayoutAtRef.current = performance.now();
+      if (mobile && !widthChanged) {
+        if (!heightFrame) heightFrame = requestAnimationFrame(followHeight);
+        return;
+      }
+      // A new layout (a phone turned, a window resized): the place in hand
+      // is set again on it, as a fresh load sets it (`reframeRef`).
+      reframeRef.current = { pending: true, at: performance.now() };
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         mapRef.current?.resize();
         setLayoutRevision((current) => current + 1);
       });
+      // Once the window has stopped changing, the layout once more, whole:
+      // what a frame of a drag left half-made (the canvas's reach past the
+      // atlas, the phone's card) is made again from the final size.
+      window.clearTimeout(settle);
+      settle = window.setTimeout(() => {
+        relayoutAtRef.current = performance.now();
+        reframeRef.current = { pending: true, at: performance.now() };
+        mapRef.current?.resize();
+        setLayoutRevision((current) => current + 1);
+      }, RESIZE_SETTLE_MS);
     };
     window.addEventListener('resize', resize, { passive: true });
     return () => {
       cancelAnimationFrame(frame);
+      cancelAnimationFrame(heightFrame);
+      window.clearTimeout(settle);
       window.removeEventListener('resize', resize);
     };
   }, [mobile]);
@@ -2240,6 +2308,13 @@ export default function RouteAtlas({
     // region round the point the camera set it on.
     const readDrift = () => {
       if (!freeRef.current || flying) return;
+      // A new size is no move of the reader's: the canvas's resize moves the
+      // place on the screen (and a phone turned to landscape has a band of
+      // 40 px above its card), and it was read as a drag away — the place in
+      // hand let go as the phone turned (the audit of 2026-10-15). Not read
+      // until the camera has set the place on the new layout, and for
+      // RELAYOUT_MS after the last resize.
+      if (reframeRef.current.pending || performance.now() - relayoutAtRef.current < RELAYOUT_MS) return;
       const asked = askedFlightRef.current;
       if (asked && asked.token !== answeredFlightRef.current) return;
       const held = currentRef.current;
@@ -2766,6 +2841,25 @@ export default function RouteAtlas({
         curve = plan.curve;
         easing = voyageEase;
       }
+      // From a camera set square (the whole planet as the way back opens
+      // it) the flight has to tip to the oblique view (src/lib/
+      // explorerCamera.ts, `planTip`): once it is down, on the house's sine
+      // at no more than TIP.apartDegPerS (有点晕: never a tip and a fall at
+      // once) — unless that would keep the reader waiting past TIP.landMs
+      // (owner, 2026-10-16, 可以加快: 4.8 s from the planet to a cover), and
+      // then the tip comes with the fall, the flight on the sine from rest,
+      // as the entry's own descent tips. Between two places (both oblique)
+      // there is nothing to tip. Planned before the switch and the arrival:
+      // both are timed off the landing.
+      const pitchNow = map.getPitch();
+      const bearingNow = map.getBearing();
+      const tipDeg = Math.max(Math.abs(dest.pitch - pitchNow), Math.abs(wrap180(dest.bearing - bearingNow)));
+      const tipPlan = planTip(durationMs, tipDeg);
+      if (tipPlan.carried) {
+        durationMs = tipPlan.durationMs;
+        easing = voyageEase;
+      }
+      flying.tip = tipPlan.tipMs > 0 ? { pitch: dest.pitch, bearing: dest.bearing, ms: tipPlan.tipMs } : null;
       if (flying.carry && shown && carrier) {
         // The switch (src/lib/coverDock.ts, "The switch"), every beat off
         // this flight's own clock: the carrier folds into its ticket where
@@ -2866,17 +2960,6 @@ export default function RouteAtlas({
         setDockAt(null);
         endSwitch();
       }
-      // Never a tip and a fall at once (有点晕): from the open planet (square
-      // on) the flight keeps its pitch and bearing all the way down, and the
-      // camera tips to the oblique view only once it is down, on the house's
-      // sine at no more than TIP_DEG_PER_S at its steepest. Between two
-      // places (both oblique) there is nothing to tip.
-      const pitchNow = map.getPitch();
-      const bearingNow = map.getBearing();
-      const tipDeg = Math.max(Math.abs(dest.pitch - pitchNow), Math.abs(wrap180(dest.bearing - bearingNow)));
-      flying.tip = tipDeg > 0.5
-        ? { pitch: dest.pitch, bearing: dest.bearing, ms: Math.max(500, Math.round(((tipDeg * Math.PI) / 2 / TIP_DEG_PER_S) * 1000)) }
-        : null;
       if (arriving) {
         // Its ticket inks in, opens by the touchdown and puts its tip out
         // (at once when the camera is all but there already). DERIVED from
@@ -3224,6 +3307,11 @@ export default function RouteAtlas({
       if (!cameraSyncedRef.current) {
         cameraSyncedRef.current = true;
         setMapCameraSynced(true);
+        // The camera's first pose, once the map has drawn it (the way back
+        // lifts its veil on it: ATLAS_DRAWN_EVENT).
+        // (Told even if this run has been restarted since: the pose is drawn.)
+        map.once('render', () => window.dispatchEvent(new CustomEvent(ATLAS_DRAWN_EVENT)));
+        map.triggerRepaint();
       }
       if (stillFadeIn) {
         stillFadeIn = false;
@@ -3250,20 +3338,38 @@ export default function RouteAtlas({
     // The place in hand, as the camera comes back to the map: a restart
     // (a story closing, a resize, a late load) never replays a flight; it
     // marks the place and lets its cover come up where it is.
+    // A new layout (a phone turned, a window resized; `reframeRef`): the
+    // place in hand is set on it as a fresh load sets it — a cut, never a
+    // flight — so its cover is seated whole from the new plan. A turned phone
+    // let the place go (its resize read as a drag away), and a window made
+    // larger left the camera where it was and Miami's cover cut off by the
+    // screen's left edge (1440 → 1920, the audit of 2026-10-15). A move
+    // asked for and resumed on the new layout (below) goes there itself.
+    const relayout = reframeRef.current;
+    const reframe = relayout.pending || performance.now() - relayout.at < RELAYOUT_MS;
+    relayout.pending = false;
+    const pending = flightRef.current;
+    const resumed = !!pending && pending.token !== answeredFlightRef.current;
     if (!prologue || queuedEntry >= 0.999) {
       const held = currentRef.current;
       if (held && !flying) {
-        plant(held);
-        const place = viewfinderPlace(indexOf(held));
-        if (place) viewfinderRef.current?.settle(place);
         const index = indexOf(held);
+        if (reframe && !resumed && index >= 0) {
+          map.stop();
+          map.jumpTo(restPose(index));
+          padded = true;
+          lastCoordinate = null;
+          tellDrift(false);
+        }
+        plant(held);
+        const place = viewfinderPlace(index);
+        if (place) viewfinderRef.current?.settle(place);
         if (index >= 0) writeRouteTrim(restRoute(index));
       }
     }
     // A move asked for before this run (the phone's entry, often: the map
     // loads after the ask; a switch a resize cut into, resumed from the live
     // camera on the new layout).
-    const pending = flightRef.current;
     if (pending && pending.token !== answeredFlightRef.current) {
       answeredFlightRef.current = pending.token;
       flyTo(pending);
@@ -3705,12 +3811,13 @@ export default function RouteAtlas({
               id.includes('water-point') ||
               id.includes('water-line');
             // The basemap's own type sits BELOW the page's typography:
-            // geography stays legible, place names are the page's job.
+            // geography stays legible, place names are the page's job
+            // (BASEMAP_TYPE: quiet, but read).
             const labelOpacity = isAtlasLabel
-              ? (mobile ? 0.2 : 0.24)
+              ? BASEMAP_TYPE.opacity.atlas
               : isPlaceLabel
-                ? (mobile ? 0.2 : 0.26)
-                : (mobile ? 0.16 : 0.2);
+                ? BASEMAP_TYPE.opacity.place
+                : BASEMAP_TYPE.opacity.other;
             // The prologue globe is unlabelled photography; names arrive
             // with the descent.
             map.setPaintProperty(
@@ -3720,12 +3827,11 @@ export default function RouteAtlas({
                 ? ['interpolate', ['linear'], ['zoom'], PROLOGUE_SATELLITE_FADE[0] + 0.3, 0, PROLOGUE_SATELLITE_FADE[1] - 0.1, labelOpacity]
                 : labelOpacity,
             );
-            map.setPaintProperty(layer.id, 'text-color', '#AEB5A6');
-            // Patterson's inversion: the ground softens behind the type,
-            // at half the paper's strength over the photograph.
-            map.setPaintProperty(layer.id, 'text-halo-color', 'rgba(27, 35, 25, 0.5)');
-            map.setPaintProperty(layer.id, 'text-halo-width', 1.1);
-            map.setPaintProperty(layer.id, 'text-halo-blur', 1.5);
+            map.setPaintProperty(layer.id, 'text-color', BASEMAP_TYPE.ink);
+            // Patterson's inversion: the ground softens behind the type.
+            map.setPaintProperty(layer.id, 'text-halo-color', BASEMAP_TYPE.halo);
+            map.setPaintProperty(layer.id, 'text-halo-width', BASEMAP_TYPE.haloWidth);
+            map.setPaintProperty(layer.id, 'text-halo-blur', BASEMAP_TYPE.haloBlur);
             // The page caps uppercase tracking at 0.1em and the map is not
             // exempt.
             const tracking = layer.layout?.['text-letter-spacing'];
@@ -3898,6 +4004,42 @@ export default function RouteAtlas({
       className={`route-atlas relative isolate w-full ${prologue ? 'overflow-visible' : 'overflow-hidden'} bg-transparent ${mobile ? 'route-atlas--mobile h-full min-h-[100svh]' : 'h-full'}`}
     >
       <div className="absolute inset-0 bg-[#282c20]" aria-hidden="true" />
+      {/* The tick strip comes before the map in the page's order (it is laid
+          over it: z-index, not order, stacks them), so the keyboard meets
+          this way through the places before the map's own stops and its
+          credits: Mapbox's five links, inside the map, came before the
+          ticks (the audit of 2026-10-15). They stay in reach, after them. */}
+      {!mobile && (
+        <motion.footer
+          initial={false}
+          style={{ opacity: classicFooterOpacity, y: classicFooterY }}
+          aria-hidden={!interfaceAccessible}
+          inert={!interfaceAccessible}
+          className="route-atlas-status pointer-events-none absolute bottom-7 left-8 right-[38%] z-20"
+        >
+          <div className="route-atlas-footer pt-5">
+            <span className="sr-only" aria-live="polite">
+              {activeStop
+                ? tr(lang, 'atlas.live.current', { name: (lang === 'zh' && activeStop.nameZh) || activeStop.name, coords: coordinateLabel })
+                : tr(lang, 'atlas.live.whole')}
+            </span>
+            {/* The archive as a strip of ticks, one per frame, grouped by place. */}
+            <AtlasTicks
+              chapters={chapterRoute.map((entry) => ({
+                id: entry.stop.id,
+                number: entry.chapterIndex + 1,
+                name: entry.stop.name,
+                nameZh: entry.stop.nameZh,
+                frames: entry.stop.frameCount,
+              }))}
+              currentId={currentStopRef.current}
+              engagedId={engagedChapterId}
+              onEngage={onEngage}
+              onNavigate={onSelect}
+            />
+          </div>
+        </motion.footer>
+      )}
       <div
         style={prologue ? { right: -(CANVAS_BLEED + canvasExtension) } : undefined}
         className={`route-atlas__canvas absolute origin-center overflow-hidden ${classicEntrance ? 'route-atlas__canvas--bleed -inset-8' : 'inset-0'}`}
@@ -4006,37 +4148,6 @@ export default function RouteAtlas({
         </motion.header>
       )}
 
-      {!mobile && (
-        <motion.footer
-          initial={false}
-          style={{ opacity: classicFooterOpacity, y: classicFooterY }}
-          aria-hidden={!interfaceAccessible}
-          inert={!interfaceAccessible}
-          className="route-atlas-status pointer-events-none absolute bottom-7 left-8 right-[38%] z-20"
-        >
-          <div className="route-atlas-footer pt-5">
-            <span className="sr-only" aria-live="polite">
-              {activeStop
-                ? tr(lang, 'atlas.live.current', { name: (lang === 'zh' && activeStop.nameZh) || activeStop.name, coords: coordinateLabel })
-                : tr(lang, 'atlas.live.whole')}
-            </span>
-            {/* The archive as a strip of ticks, one per frame, grouped by place. */}
-            <AtlasTicks
-              chapters={chapterRoute.map((entry) => ({
-                id: entry.stop.id,
-                number: entry.chapterIndex + 1,
-                name: entry.stop.name,
-                nameZh: entry.stop.nameZh,
-                frames: entry.stop.frameCount,
-              }))}
-              currentId={currentStopRef.current}
-              engagedId={engagedChapterId}
-              onEngage={onEngage}
-              onNavigate={onSelect}
-            />
-          </div>
-        </motion.footer>
-      )}
       {/* The covers' dock: each place's cover rides here, beside its shield
           (ArchiveChapter portals it in; src/lib/coverDock.ts places it every
           camera frame) — over the map, its tones and its instruments, and

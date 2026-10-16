@@ -103,7 +103,7 @@ test('wiring: the atlas asks for the arriving ticket at take-off and says when i
   // Out of the hand until it inks in; swallowed while a ticket.
   assert.match(css, /\.archive-dock\[data-arriving\] \.archive-dock__seat \{\s*pointer-events: none;/);
   assert.match(chapter, /const ticketed = \(\) => dockRef\.current\?\.hasAttribute\('data-ticket'\) \?\? false;/);
-  assert.match(chapter, /if \(ticketed\(\)\) \{\s+event\.stopPropagation\(\);\s+return;/);
+  assert.match(chapter, /if \(ticketed\(\)\) \{\s+event\.stopPropagation\(\);[\s\S]{0,200}?if \(playRef\.current\?\.role === 'in'\) holdTap\(\);\s+return;/);
 });
 
 test('the controls are one bar: every function kept, labelled, reachable', () => {
@@ -258,3 +258,67 @@ test('the contact sheet is set in the panel\'s own room, and flows where the pro
   assert.equal(proofLayout(364, 647, chapters, metrics, PANEL_BOUNDS), null);
 });
 
+
+// The audit of 2026-10-15 (wf50 E): a tap on the arriving ticket ~0.9 s into
+// a switch (laid on, the camera still turning) was swallowed — a second tap
+// opened the story. The guard stays (a ticket never tears, a click on it
+// never reaches the map); the tap is held and answered as the cover lands
+// open, if that is soon, and given up by any press or key in between.
+test('a tap on the arriving ticket is held until it lands open', () => {
+  const chapter = source('src/components/home/ArchiveChapter.tsx');
+  assert.match(chapter, /const TAP_HELD_MS = 2000;/);
+  // Held by the arriving cover only (the one laid on), never torn as a ticket.
+  assert.match(chapter, /if \(ticketed\(\)\) \{\s+event\.stopPropagation\(\);[\s\S]{0,200}?if \(playRef\.current\?\.role === 'in'\) holdTap\(\);\s+return;\s+\}\s+coverPointer\.onClick\(\);/);
+  // Given up by the next press or key, or after TAP_HELD_MS.
+  assert.match(chapter, /const timer = window\.setTimeout\(dropTap, TAP_HELD_MS\);[\s\S]{0,200}?window\.addEventListener\('pointerdown', moved, true\);\s+window\.addEventListener\('keydown', moved, true\);/);
+  // Answered when the plate is whole (the opening's end), in hand and no
+  // longer a ticket.
+  assert.match(chapter, /later\(play, beats\.expandEnd, \(\) => \{[\s\S]{0,500}?landTap\(\);\s+\}\);/);
+  assert.match(chapter, /if \(!dock\?\.hasAttribute\('data-at'\) \|\| dock\.hasAttribute\('data-ticket'\)\) return;\s+activateRef\.current\(\);/);
+  assert.match(chapter, /activateRef\.current = activate;/);
+});
+
+// The audit of 2026-10-15 (wf50 E), the keyboard and the phone's targets.
+test('focus: the skip goes to the stub before the tear; nothing unseen takes focus; one lime ring; the credits after the ticks', () => {
+  const home = source('src/components/home/HomePage.tsx');
+  const atlas = source('src/components/home/RouteAtlas.tsx');
+  const css = source('src/styles/global.css');
+  assert.match(home, /href="#main-content"\s+onClick=\{\(event\) => \{[\s\S]{0,600}?if \(!entranceOnRef\.current\) return;\s+const stub = document\.querySelector<HTMLButtonElement>\('\.bp-tear:not\(:disabled\)'\);\s+if \(!stub\) return;\s+event\.preventDefault\(\);\s+stub\.focus\(\);/);
+  // The rail is not there to focus until its arrival's words come in.
+  assert.match(css, /\.explorer-place\[data-shown\] \{[^}]*visibility 0s linear var\(--place-delay, 0s\);/);
+  assert.match(css, /\.archive-rail:focus-visible \{\s*outline: 2px solid #D2FF00;/);
+  // The ticks come before the map (and Mapbox's credits inside it) in the
+  // page's order.
+  const ret = atlas.slice(atlas.lastIndexOf('return (\n    <section'));
+  assert.ok(ret.indexOf('<AtlasTicks') > 0 && ret.indexOf('<AtlasTicks') < ret.indexOf('{mapElement}'), 'the ticks before the map');
+  // The credits legible, still quiet.
+  const attrib = /\.route-atlas \.mapboxgl-ctrl-attrib \{\s*opacity: ([\d.]+);/.exec(css);
+  assert.ok(attrib && Number(attrib[1]) >= 0.5 && Number(attrib[1]) <= 0.6, attrib?.[1]);
+  // In the house's ink, bone on the dark ground (Mapbox's white box and
+  // black letters at half strength were dark grey on grey).
+  assert.match(css, /\.route-atlas \.mapboxgl-ctrl\.mapboxgl-ctrl-attrib \{\s*background: rgba\(20, 24, 17, 0\.7\);\s*color: rgba\(244, 244, 237, 0\.86\);/);
+});
+
+test('the phone: its controls clear the side safe areas, every target 44 wide', () => {
+  const css = source('src/styles/global.css');
+  const home = source('src/components/home/HomePage.tsx');
+  assert.match(css, /\.explorer--phone \{\s*--ctl-right: max\(12px, env\(safe-area-inset-right\)\);/);
+  assert.match(css, /--panel-left: max\(12px, env\(safe-area-inset-left\)\);/);
+  assert.match(css, /\.explorer-controls--phone \{\s*left: max\(12px, env\(safe-area-inset-left\)\);/);
+  // 中 / EN: targets 44 wide at the chips' widths (36, 32), never
+  // overlapping, 中's never onto ABOUT (the 9px gap).
+  assert.match(css, /\.site-lang__opt\[lang='zh-Hans'\]::before \{\s*left: -9px;\s*right: calc\(100% - 35px\);/);
+  assert.match(css, /\.site-lang__opt\[lang='en'\] \{\s*pointer-events: none;\s*\}/);
+  assert.match(css, /\.site-lang__opt\[lang='en'\]::before \{\s*left: calc\(35px - 100%\);\s*right: calc\(200% - 79px\);/);
+  for (const w of [36, 32]) {
+    const zh = [-9, w - (w - 35)];
+    const en = [w + (35 - w), w + w - (2 * w - 79)];
+    assert.equal(zh[1] - zh[0], 44, `中 at ${w}`);
+    assert.equal(en[1] - en[0], 44, `EN at ${w}`);
+    assert.equal(zh[1], en[0], 'no overlap, no gap');
+  }
+  // The panel's close: 44; and the nav's band gives the pointer through.
+  assert.match(css, /\.explorer-panel__close::before \{\s*content: '';\s*position: absolute;\s*inset: -2px;/);
+  assert.match(css, /\.home-nav \{\s*pointer-events: none;\s*\}\s*\.home-nav > \.nav-wordmark \{\s*pointer-events: auto;/);
+  assert.match(home, /className="home-nav fixed top-0/);
+});

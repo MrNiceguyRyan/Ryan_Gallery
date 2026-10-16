@@ -1011,9 +1011,9 @@ test('a resize mid-switch resumes the switch on the new layout', () => {
   // layout is asked again of the next run (the same token), from the live
   // camera.
   const atlas = source('src/components/home/RouteAtlas.tsx');
-  assert.match(atlas, /relayoutAtRef\.current = performance\.now\(\);\s+cancelAnimationFrame\(frame\);/);
+  assert.match(atlas, /relayoutAtRef\.current = performance\.now\(\);[\s\S]*?reframeRef\.current = \{ pending: true, at: performance\.now\(\) \};\s+cancelAnimationFrame\(frame\);/);
   assert.match(atlas, /if \(performance\.now\(\) - relayoutAtRef\.current < RELAYOUT_MS && done\.kind === 'fly' && flightRef\.current\?\.token === done\.token\) answeredFlightRef\.current = null;\s+else onArriveRef\.current\?\.\(done\.token, false\);/);
-  assert.match(atlas, /const pending = flightRef\.current;\s+if \(pending && pending\.token !== answeredFlightRef\.current\) \{/);
+  assert.match(atlas, /const pending = flightRef\.current;[\s\S]{0,900}?if \(pending && pending\.token !== answeredFlightRef\.current\) \{/);
 });
 
 test('a portrait cover keeps most of the height it had in the column', () => {
@@ -1061,7 +1061,8 @@ test('the rail shows with its cover, and the sign turns when its cover appears',
   // tears or the camera flies); with none up, the archive's own line.
   assert.match(chapter, /data-shown=\{railShown \? '' : undefined\}/);
   assert.match(css, /\.explorer-place\[data-shown\] \{\s*opacity: 1;/);
-  assert.match(home, /className="explorer-idle" data-shown=\{free && !dockAt \? '' : undefined\}/);
+  assert.match(home, /className="explorer-idle" data-shown=\{idleShown \? '' : undefined\}/);
+  assert.match(home, /const idleShown = free && !dockAt && !\(wayBack && current\);/);
   // The flap waits for the cover to appear.
   assert.match(chapter, /if \(dockShownRef\.current\) start\(\);\s+else \{\s+dockAppearRef\.current = start;/);
   // Narrow windows stack the frames count over the lede.

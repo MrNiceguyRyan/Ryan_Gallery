@@ -29,7 +29,7 @@ const explorer = await bundle('../src/lib/explorer.ts');
 const camera = await bundle('../src/lib/explorerCamera.ts');
 const look = await bundle('../src/lib/globeLook.ts');
 const order = await bundle('../src/lib/chapterOrder.ts');
-const { EXPLORER_START, explore, neighbour, stopOne, phoneCard, phoneFocalY, phoneStubRect, phoneTicketScale, PHONE_CARD, ENTRY_LANDED_EVENT, STUB_LANDED_EVENT, STUB_WAIT_MS } = explorer;
+const { EXPLORER_START, explore, neighbour, stopOne, phoneCard, phoneFocalY, phoneStubRect, phoneTicketScale, PHONE_CARD, ENTRY_LANDED_EVENT, STUB_LANDED_EVENT, STUB_WAIT_MS, ATLAS_DRAWN_EVENT } = explorer;
 const { ENTRY, ENTRY_PEAK, EXPLORE_PITCH, FLIGHT, READER_ZOOM, SWITCH, entryEase, entryEaseRate, entryEaseInverse, entryFrame, entryStartZoom, entryZoomRate, flightPath, flightSpeeds, phoneEntryMs, planFlight, switchLift, switchMs } = camera;
 const source = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const { collections } = JSON.parse(readFileSync(new URL('./fixtures/archive-2026-09-27.json', import.meta.url), 'utf8'));
@@ -181,7 +181,7 @@ test('the way back: the explorer as the reader left it, at once — no entry, no
   assert.match(page, /useLayoutEffect\(\(\) => \{\s*const root = document\.documentElement;\s*if \(root\.dataset\.home !== 'explorer'\) return;/);
   assert.match(page, /dispatchRef\.current\(\{ type: 'restore', id \}\);/);
   assert.match(page, /case 'restore':[\s\S]*?nextFlight\('cut', effect\.id, true\);/);
-  assert.match(page, /stop = holdUntilStill\(lift\);/);
+  assert.match(page, /stop = holdUntilStill\(lift, \{ drawn: !still \}\);/);
   assert.match(page, /nextFlight\('cut', state\.current, \(entering && !desktopLayout\) \|\| wayBackRef\.current\)/);
   assert.match(page, /if \(step\.state\.phase !== 'globe' \|\| action\.type === 'leave'\) keepExplorerPlace\(step\.state\.current\);/);
   assert.match(page, /markPassTorn\(\);/);
@@ -768,7 +768,7 @@ test('the fall from the whole planet onto a place stays near the zoom cap', () =
   assert.ok((Math.PI / 2) * (24 / ((ENTRY.diveMs / 1000) * 0.8)) <= 21, 'the tip over its last 80% stays under 21°/s');
 });
 
-test('a drag never turns the map; a camera set square tips only once it is down', () => {
+test('a drag never turns the map; a camera set square tips once it is down (or, from the planet, with the fall)', () => {
   const atlas = source('src/components/home/RouteAtlas.tsx');
   // No snap to north after a drag (a 2° turn nobody asked for).
   assert.match(atlas, /bearingSnap=\{0\}/);
@@ -1121,4 +1121,110 @@ test('after the film\'s hold the atlas mounts as itself, chosen once; the lazy o
   assert.match(deferred, /const \[Atlas, setAtlas\] = useState<ComponentType<DeferredRouteAtlasProps> \| null>\(null\);/);
   assert.equal((deferred.match(/routeAtlasLoaded/g) ?? []).length, 2, 'read only in the effect (and named in its comment)');
   assert.match(deferred, /<Suspense fallback=\{fallback\}>\n\s*<Atlas \{\.\.\.props\} \/>\n\s*<\/Suspense>/);
+});
+
+// The audit of 2026-10-15 (wf50 E): the way back held an olive screen for
+// ~1.2 s, its veil waiting for the map to be still. With motion it starts
+// lifting on the map's first drawn pose (its 720 ms dissolve covers the last
+// tiles); reduced motion's veil cuts, so it still waits for a whole map.
+test('the way back lifts its veil on the map\'s first drawn pose', () => {
+  const page = source('src/components/home/HomePage.tsx');
+  const atlas = source('src/components/home/RouteAtlas.tsx');
+  assert.equal(ATLAS_DRAWN_EVENT, 'archive:atlas-drawn');
+  // Said once, on the first render after the camera's first draw.
+  assert.match(atlas, /cameraSyncedRef\.current = true;\s+setMapCameraSynced\(true\);[\s\S]{0,300}?map\.once\('render', \(\) => window\.dispatchEvent\(new CustomEvent\(ATLAS_DRAWN_EVENT\)\)\);/);
+  assert.match(page, /const ready = drawn \? ATLAS_DRAWN_EVENT : ATLAS_IDLE_EVENT;/);
+  assert.match(page, /const still = window\.matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches;\s+if \(id\) \{\s+stop = holdUntilStill\(lift, \{ drawn: !still \}\);\s+\} else if \(!still\) \{[\s\S]{0,200}?window\.addEventListener\(ATLAS_DRAWN_EVENT, lift\);/);
+  // Reduced motion's hand-over still waits for the map to be still.
+  assert.match(page, /stillHoldRef\.current = holdUntilStill\(\(\) => \{/);
+  // The archive's line never shows under the lifting veil before the place's own.
+  assert.match(page, /const idleShown = free && !dockAt && !\(wayBack && current\);/);
+});
+
+// The audit of 2026-10-15 (wf50 E): a phone's idle globe said nothing.
+test('the phone\'s idle globe has its one quiet line', () => {
+  const page = source('src/components/home/HomePage.tsx');
+  const css = source('src/styles/global.css');
+  assert.match(page, /const hintShown = !desktopLayout && free && !current && !listOpen;/);
+  assert.match(page, /className="explorer-hint font-ui"\s+data-shown=\{hintShown \? '' : undefined\}\s+aria-hidden=\{!hintShown\}/);
+  assert.match(page, /k="explorer\.idle\.hintRecentre"[\s\S]{0,300}?<T k="explorer\.idle\.hint" \/>/);
+  assert.match(css, /html\[data-atlas-camera='flying'\] \.explorer-hint\[data-shown\] \{\s*opacity: 0;/);
+  // Quiet: the desktop hint's size, bone under full strength, no lime.
+  const block = /\.explorer-hint \{[^}]*\}/.exec(css)?.[0] ?? '';
+  assert.match(block, /font-size: 11px;/);
+  assert.doesNotMatch(block, /D2FF00/i);
+});
+
+// Owner, 2026-10-16 (可以加快): from the whole planet as the way back opens it
+// (square on), a place took 4.8 s to its cover at 1440 — a 2.3 s fall, then
+// a 2.5 s tip of 24°. Now down in about 2.5 s: the tip comes with the fall,
+// on the house's sine, under the entry's own tip.
+test('a place chosen from the square planet is down in about 2.5 s, its tip carried by the fall', () => {
+  const { planTip, TIP, planSwitch } = camera;
+  assert.equal(SWITCH.maxMs, 2500);
+  assert.deepEqual(planTip(1400, 0), { durationMs: 1400, tipMs: 0, carried: false }, 'nothing to tip');
+  // A small tip after a short flight still plays once it is down.
+  const small = planTip(1400, 6);
+  assert.equal(small.carried, false);
+  assert.ok(small.tipMs >= TIP.minMs && 1400 + small.tipMs <= TIP.landMs);
+  // The planet (zoom 1.9) onto a place at its rest (5.05), 24° to tip.
+  for (const vw of [1280, 1440, 1920]) {
+    const fall = planSwitch(vw + 64, 400, 5.05 - 1.9, vw);
+    const tip = planTip(fall.durationMs, 24);
+    assert.equal(tip.carried, true, `${vw}`);
+    assert.equal(tip.tipMs, 0);
+    assert.ok(tip.durationMs <= TIP.landMs, `${vw}: down in ${tip.durationMs} ms`);
+    // On the sine the pitch peaks at π/2 of its mean rate: under the entry's
+    // own tip (its descent's last 80%, ≤ 21°/s).
+    assert.ok(((Math.PI / 2) * 24) / (tip.durationMs / 1000) <= TIP.carriedDegPerS + 1e-9);
+  }
+  assert.ok(TIP.carriedDegPerS <= 21 && TIP.apartDegPerS === 15);
+  const atlas = source('src/components/home/RouteAtlas.tsx');
+  assert.match(atlas, /const tipPlan = planTip\(durationMs, tipDeg\);\s+if \(tipPlan\.carried\) \{\s+durationMs = tipPlan\.durationMs;\s+easing = voyageEase;\s+\}\s+flying\.tip = tipPlan\.tipMs > 0 \?/);
+  // Planned before the switch's beats and the arrival: both are timed off
+  // the landing.
+  const planned = atlas.indexOf('const tipPlan = planTip(');
+  assert.ok(planned > 0 && planned < atlas.indexOf('if (flying.carry && shown && carrier) {'));
+  assert.ok(planned < atlas.indexOf('const landMs = durationMs + (flying.tip?.ms ?? 0);'));
+});
+
+// Owner, 2026-10-16 (看不清就加深): the map's own names at 1.3–1.5:1, and the
+// explorer's 9–10 px type.
+test('the map\'s names read, quietly, in white ink; the explorer\'s small type is 11px', () => {
+  const atlas = source('src/components/home/RouteAtlas.tsx');
+  const css = source('src/styles/global.css');
+  const sign = source('src/components/home/AtlasSign.tsx');
+  const chapter = source('src/components/home/ArchiveChapter.tsx');
+  const type = /const BASEMAP_TYPE = \{\s*ink: '(#[0-9A-F]{6})',\s*halo: 'rgba\((\d+), (\d+), (\d+), ([\d.]+)\)',\s*haloWidth: ([\d.]+),\s*haloBlur: ([\d.]+),\s*opacity: \{ atlas: ([\d.]+), place: ([\d.]+), other: ([\d.]+) \},/.exec(atlas);
+  assert.ok(type, 'BASEMAP_TYPE');
+  const [, ink, , , , haloA, , , atlasOp, placeOp, otherOp] = type;
+  assert.doesNotMatch(ink, /D2FF00/i, 'no lime on the map');
+  assert.ok(parseInt(ink.slice(1, 3), 16) >= 0xE0, 'a bone ink');
+  assert.ok(Number(haloA) >= 0.7);
+  for (const op of [atlasOp, placeOp, otherOp]) assert.ok(Number(op) >= 0.6 && Number(op) <= 0.85, op);
+  assert.match(atlas, /map\.setPaintProperty\(layer\.id, 'text-color', BASEMAP_TYPE\.ink\);/);
+  assert.match(atlas, /map\.setPaintProperty\(layer\.id, 'text-halo-color', BASEMAP_TYPE\.halo\);/);
+  // 11px: the readouts (and their derived boxes), the bar, "Stop", the
+  // cues on the photograph.
+  assert.match(css, /\.viewfinder__readout \{[^}]*font-size: 11px;/);
+  assert.match(sign, /const READOUT_CHAR_PX = 7\.04;\s+const READOUT_LINE_PX = 11;/);
+  assert.match(css, /\.explorer-bar__now \{[^}]*font-size: 11px;/);
+  assert.match(css, /\.archive-ticket-sign__label \{[^}]*font-size: 11px;/);
+  assert.match(css, /\.archive-plate__cue \{[^}]*font-size: 11px;/);
+  assert.match(chapter, /archive-plate__view [^"]*text-\[11px\]/);
+  // A photograph too narrow for the words (a portrait cover on a landscape
+  // phone, 78px) keeps the arrow alone, never the words cut by its edge.
+  assert.match(chapter, /data-narrow=\{phone && card && card\.photoW \* card\.scale < VIEW_STORY_MIN_PX \? '' : undefined\}/);
+  assert.match(css, /\.archive-dock--phone\[data-narrow\] \.archive-plate__view > span \{\s*display: none;/);
+  // "/ 06" beside the place in hand: ≥ 4.5:1 on the bar's ground (22, 26, 18
+  // at 0.66) over the brightest map under it (luma 170).
+  const of = /\.explorer-bar__now\[data-held\] \.explorer-bar__of \{\s*color: rgba\(244, 244, 237, ([\d.]+)\);/.exec(css);
+  assert.ok(of);
+  const lum = (v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+  const ground = 0.66 * 22 + 0.34 * 170;
+  const ink2 = ground + Number(of[1]) * (244 - ground);
+  assert.ok((lum(ink2) + 0.05) / (lum(ground) + 0.05) >= 4.5, `${((lum(ink2) + 0.05) / (lum(ground) + 0.05)).toFixed(2)}:1`);
+  // The narrowest phone keeps BRYCE CANYON whole in the capsule: its cells
+  // closer, the type not smaller.
+  assert.match(css, /@media \(max-width: 379px\) \{[\s\S]{0,400}?\.explorer-controls--phone \.explorer-bar__now \{\s*gap: 6px;\s*padding: 0 6px;[\s\S]{0,300}?letter-spacing: 0\.05em;/);
 });

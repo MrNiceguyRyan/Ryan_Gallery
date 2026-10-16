@@ -189,6 +189,17 @@ const CLICK_SLOP = 6;
 // How long after a travelled press is let go its click is still the end of
 // that drag (the browser fires it right after the release).
 const DRAG_CLICK_WINDOW_MS = 800;
+// A tap on the arriving ticket while a switch is still under way (the cover
+// a ticket: it answers nothing, see the dock's pointer) is held, and answered
+// as the cover lands open — if it lands within this long of the tap. A phone
+// switch lands 2.1–2.7 s after its click, and a tap about 0.9 s in, the
+// ticket laid on and the camera still turning, was swallowed: a second tap
+// opened the story (the audit of 2026-10-15). Any press or key in between
+// gives it up (the reader has moved on).
+const TAP_HELD_MS = 2000;
+// The phone's "View story" (11px since 2026-10-16) needs this much of the
+// photograph's width, px on the screen, with its gutter.
+const VIEW_STORY_MIN_PX = 150;
 // The story waits for the whole tear (完整的撕开票根动画): the stub free, the
 // snap, laid aside.
 const STORY_AFTER_MS = TEAR_MS;
@@ -598,6 +609,38 @@ function ArchiveChapter({
   };
   const playRef = useRef<Play | null>(null);
   const arrivedTimerRef = useRef(0);
+  // A tap held on the arriving ticket (TAP_HELD_MS): answered when its plate
+  // is whole (`landTap`, at the opening's end), never mid-way — a tear on a
+  // ticket still opening would snap it whole first.
+  const activateRef = useRef<() => void>(() => {});
+  const tapHeldRef = useRef<(() => void) | null>(null);
+  const dropTap = () => {
+    const off = tapHeldRef.current;
+    tapHeldRef.current = null;
+    off?.();
+  };
+  const holdTap = () => {
+    dropTap();
+    const timer = window.setTimeout(dropTap, TAP_HELD_MS);
+    const moved = () => dropTap();
+    window.addEventListener('pointerdown', moved, true);
+    window.addEventListener('keydown', moved, true);
+    tapHeldRef.current = () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('pointerdown', moved, true);
+      window.removeEventListener('keydown', moved, true);
+    };
+  };
+  const landTap = () => {
+    if (!tapHeldRef.current) return;
+    dropTap();
+    const dock = dockRef.current;
+    if (!dock?.hasAttribute('data-at') || dock.hasAttribute('data-ticket')) return;
+    activateRef.current();
+  };
+  // (dropTap reads only refs.)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => dropTap, []);
   // The board, taken up at the relay (the sign effect below sets it): the
   // turn timed from its retract (`origin`), `force` onto its own name.
   const relayFlapRef = useRef<((origin: number, force?: boolean) => void) | null>(null);
@@ -927,6 +970,8 @@ function ArchiveChapter({
       play.print = null;
       play.carry = null;
       play.grow = null;
+      // Open and whole: a tap held on it as it arrived opens its story now.
+      landTap();
     });
     later(play, extrasAt, () => {
       dock?.removeAttribute('data-switch');
@@ -1917,7 +1962,7 @@ function ArchiveChapter({
 
       <span
         aria-hidden="true"
-        className="archive-plate__view pointer-events-none absolute bottom-5 right-[max(1.25rem,env(safe-area-inset-right))] z-10 inline-flex min-h-11 items-center gap-2 rounded-full border border-white/14 bg-[#171b15]/72 px-4 font-ui text-[9px] uppercase tracking-[0.1em] text-white/76 shadow-[0_10px_28px_rgba(7,9,6,0.18)] lg:hidden"
+        className="archive-plate__view pointer-events-none absolute bottom-5 right-[max(1.25rem,env(safe-area-inset-right))] z-10 inline-flex min-h-11 items-center gap-2 rounded-full border border-white/14 bg-[#171b15]/72 px-4 font-ui text-[11px] uppercase tracking-[0.1em] text-white/76 shadow-[0_10px_28px_rgba(7,9,6,0.18)] lg:hidden"
       >
         <T k="chapter.hoverViewStory" /> <ArrowRight size={12} />
       </span>
@@ -1938,6 +1983,7 @@ function ArchiveChapter({
     setEngagement(false);
     onClick(collection);
   };
+  activateRef.current = activate;
   // Capture phase, so every press is seen before anything inside it.
   const interactive = {
     onPointerDownCapture: (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -2121,6 +2167,9 @@ function ArchiveChapter({
       onClick: (event: React.MouseEvent) => {
         if (ticketed()) {
           event.stopPropagation();
+          // The ticket arriving (laid on, the camera still turning): the tap
+          // is held until it lands open (TAP_HELD_MS), not lost.
+          if (playRef.current?.role === 'in') holdTap();
           return;
         }
         coverPointer.onClick();
@@ -2267,6 +2316,10 @@ function ArchiveChapter({
         className={`archive-dock${phone ? ' archive-dock--phone' : ''}`}
         data-cover-for={id}
         data-quadrant={phone ? 'phone' : quadrant}
+        // A phone's card whose photograph is too narrow for "View story"
+        // (a portrait cover on a landscape phone: 78px) shows its arrow
+        // alone (global.css), not the words wrapped and cut by the edge.
+        data-narrow={phone && card && card.photoW * card.scale < VIEW_STORY_MIN_PX ? '' : undefined}
         // Where "Open story" hangs: off the place's own route (coverDock
         // `cueSlot`).
         data-cue={!phone && dockEntry ? `${dockEntry.cue.edge}-${dockEntry.cue.side}` : undefined}
