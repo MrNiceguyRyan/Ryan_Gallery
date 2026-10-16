@@ -55,7 +55,13 @@ test('/travel: the frame ranges read at 4.5:1 on the rail, at 9px still', () => 
   assert.ok(contrast(ink, hex('#30352a')) >= 4.5, `${ink}: ${contrast(ink, hex('#30352a')).toFixed(2)}:1`);
 });
 
-test('/travel: the zoom buttons\' keyboard ring is the house\'s lime, not Mapbox\'s blue', () => {
+test('/travel: the zoom buttons\' keyboard ring is the house\'s lime, not Mapbox\'s blue, and the rail never lies over them', () => {
+  // The rail overlaps the map by 48px (lg) and 80px (xl): the buttons stand
+  // clear of it (they sat under its fade and under the aside's clicks).
+  const map = source('src/components/MapboxMap.tsx');
+  assert.match(map, /className="relative z-10 -ml-12 hidden h-full min-h-0 w-\[340px\] flex-col pl-12 lg:flex xl:-ml-20 xl:w-\[420px\] xl:pl-20"/);
+  assert.match(css, /@media \(min-width: 1024px\) \{\s*\.atlas-map-workspace \.mapboxgl-ctrl-bottom-right \{ right: 48px; \}\s*\}/);
+  assert.match(css, /@media \(min-width: 1280px\) \{\s*\.atlas-map-workspace \.mapboxgl-ctrl-bottom-right \{ right: 80px; \}\s*\}/);
   assert.match(css, /\.atlas-map-workspace \.mapboxgl-ctrl-group button:focus \{\s*box-shadow: none;\s*\}/);
   assert.match(css, /\.atlas-map-workspace \.mapboxgl-ctrl-group button:focus-visible \{\s*outline: 2px solid #d2ff00;\s*outline-offset: -2px;\s*\}/);
 });
