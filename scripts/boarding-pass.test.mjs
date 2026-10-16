@@ -273,7 +273,8 @@ test('the pass assembles in one choreographed move of 0.8–1.2 s, as the last l
   const ms = P.assemblyMs();
   assert.ok(ms >= 800 && ms <= 1200, `${ms} ms`);
   // Paper first, then the stub to meet it, the print part by part, the
-  // words onto their fields once the part they land on is in, the hint last.
+  // words onto their fields once the part they land on is in; the hint with
+  // the stub it names (owner, 2026-10-16: sooner — it was the last part in).
   assert.equal(items[0].part, 'paper');
   assert.equal(at.paper.at, 0);
   assert.ok(at.stub.at > at.paper.at && at.stub.at < at.paper.ms);
@@ -282,7 +283,9 @@ test('the pass assembles in one choreographed move of 0.8–1.2 s, as the last l
   assert.ok(at['flight-you'].at + at['flight-you'].ms >= at.grid.at + at.grid.ms, 'PASSENGER lands on its line once it is printed');
   assert.ok(at['flight-you'].at + at['flight-you'].ms >= at.paper.at + at.paper.ms);
   assert.ok(at['flight-date'].at + at['flight-date'].ms >= at.grid.at + at.grid.ms, 'DATE lands on its line once it is printed');
-  assert.equal(Math.max(...items.map((i) => i.at + i.ms)), at.hint.at + at.hint.ms);
+  assert.ok(at.hint.at >= at.stub.at && at.hint.at <= at.stub.at + at.stub.ms, 'the hint comes in with the stub');
+  assert.ok(at.hint.at + at.hint.ms < ms, 'and is in before the pass is whole');
+  assert.equal(ms, Math.max(...['band', 'route', 'grid', 'qr', 'stubprint', 'flight-to', 'flight-you', 'flight-date'].map((part) => at[part].at + at[part].ms)), 'the assembly ends with its print');
   // Calm: every part is at least 0.36 s long; the words fly under 0.9 s,
   // 90 ms apart, and every one has landed before the print is done (review
   // of 2026-09-29: "you" came last, after the pass was whole).
@@ -335,12 +338,12 @@ test('the pass assembles in one choreographed move of 0.8–1.2 s, as the last l
 });
 
 // ── The start button ──
-test('only a click on the stub tears it: no drag, no wheel, no scroll, no timer', () => {
+test('only a click on the stub tears it: no drag, no wheel, no scroll, no timer (a wheel or a scroll is answered with a nudge)', () => {
   const inputs = ['click', 'key', 'hover', 'press', 'drag', 'wheel', 'scroll', 'idle'];
   const table = Object.fromEntries(['stub', 'main', 'elsewhere'].map((target) => [target, inputs.map((input) => P.passResponse(target, input))]));
-  assert.deepEqual(table.stub, ['tear', 'tear', 'lift', 'lift', 'none', 'none', 'none', 'none']);
-  assert.deepEqual(table.main, ['peek', 'none', 'none', 'none', 'none', 'none', 'none', 'none']);
-  assert.deepEqual(table.elsewhere, inputs.map(() => 'none'));
+  assert.deepEqual(table.stub, ['tear', 'tear', 'lift', 'lift', 'none', 'nudge', 'nudge', 'none']);
+  assert.deepEqual(table.main, ['peek', 'none', 'none', 'none', 'none', 'nudge', 'nudge', 'none']);
+  assert.deepEqual(table.elsewhere, ['none', 'none', 'none', 'none', 'none', 'nudge', 'nudge', 'none']);
   for (const target of ['stub', 'main', 'elsewhere']) for (const input of inputs) assert.equal(P.passResponse(target, input, true), 'none');
   // The pass itself: the stub is a real button (Enter and Space are its
   // own), and nothing follows a scroll. The pass can be carried (PASS_DRAG,
@@ -364,6 +367,75 @@ test('only a click on the stub tears it: no drag, no wheel, no scroll, no timer'
   let peak = 0;
   for (let k = 0; k <= 1; k += 0.01) peak = Math.max(peak, P.peekAngle(k));
   assert.ok(close(peak, P.PEEK_DEG, 0.05));
+  peak = 0;
+  for (let k = 0; k <= 1; k += 0.01) peak = Math.max(peak, P.peekAngle(k, 8));
+  assert.ok(close(peak, 8, 0.1), 'to the peak it is given');
+});
+
+// ── The peek, the nudge (owner, 2026-10-16: 为什么会完全没反应) ──
+test("a tap on the pass's body moves a phone's stub enough to be seen; a scroll is answered with a smaller nudge, once per gesture", () => {
+  // The stub's far corner travels the same distance on every pass: a
+  // phone's small stub turns further than a laptop's.
+  const travel = (w, h, deg) => Math.hypot(w, (1 - P.PEEK_PIVOT) * h) * (deg * Math.PI) / 180;
+  const phone = { w: 97, h: 156 };
+  const laptop = { w: 147, h: 218 };
+  const phoneDeg = P.peekDeg(phone.w, phone.h);
+  const laptopDeg = P.peekDeg(laptop.w, laptop.h);
+  assert.ok(phoneDeg >= 7 && phoneDeg <= P.PEEK.maxDeg, `phone ${phoneDeg}`);
+  assert.ok(laptopDeg > P.PEEK_DEG && laptopDeg < phoneDeg, `laptop ${laptopDeg}`);
+  assert.ok(travel(phone.w, phone.h, phoneDeg) >= 1.75 * travel(phone.w, phone.h, P.PEEK_DEG), "a phone's peek travels well over the old 4°'s");
+  assert.ok(close(travel(laptop.w, laptop.h, laptopDeg), P.PEEK.travel, 0.01));
+  // Bounded both ways (a huge stub, an unmeasured one).
+  assert.equal(P.peekDeg(2000, 3000), P.PEEK.minDeg);
+  assert.equal(P.peekDeg(10, 10), P.PEEK.maxDeg);
+  assert.equal(P.peekDeg(0, 0), P.PEEK.minDeg);
+  // The nudge: smaller than the peek, more than the hover, calm.
+  const nudge = P.peekDeg(phone.w, phone.h, P.NUDGE);
+  assert.ok(nudge < phoneDeg && nudge > P.HOVER_PEEL_DEG, `nudge ${nudge}`);
+  assert.ok(P.peekDeg(laptop.w, laptop.h, P.NUDGE) < laptopDeg);
+  assert.ok(P.NUDGE.coolMs >= 1000 && P.NUDGE.pauseMs >= 250 && P.NUDGE.hintMs >= 800);
+  // Once per gesture: a stream of wheel events 16 ms apart is one; a pause
+  // and the cool-down make the next.
+  let lastNudge = -Infinity;
+  let lastInput = -Infinity;
+  const nudges = [];
+  const feed = (t) => {
+    if (P.nudgeDue(lastNudge, lastInput, t)) {
+      lastNudge = t;
+      nudges.push(t);
+    }
+    lastInput = t;
+  };
+  for (let t = 0; t <= 2000; t += 16) feed(t);
+  assert.deepEqual(nudges, [0], 'a 2 s trackpad glide: one nudge');
+  feed(2400);
+  assert.deepEqual(nudges, [0, 2400], 'a new gesture after a pause');
+  feed(2800);
+  assert.deepEqual(nudges, [0, 2400], 'not within the cool-down');
+  // The page wires it, and never tears from it.
+  const intro = source('src/components/home/EntranceIntro.tsx');
+  const answer = intro.slice(intro.indexOf('// ── Scrolled at: answered ──'), intro.indexOf('const style = {'));
+  assert.match(answer, /window\.addEventListener\('wheel', onWheel, \{ passive: true \}\)/);
+  assert.match(answer, /window\.addEventListener\('keydown', onKey\)/);
+  assert.match(answer, /window\.addEventListener\('touchmove', onTouchMove, \{ passive: true \}\)/);
+  assert.match(answer, /nudgeDue\(lastNudge, lastInput, now\)/);
+  assert.match(answer, /pass\.current\?\.nudge\(\);\s*call\(\);/);
+  assert.doesNotMatch(answer, /\.tear\(|onTear|preventDefault/);
+  assert.match(intro, /data-called=\{called \? '' : undefined\}/);
+  assert.match(intro, /onPoint=\{call\}/);
+  const pass = source('src/components/home/BoardingPass.tsx');
+  const nudgeFn = pass.slice(pass.indexOf('const nudge = () => {'), pass.indexOf('const noDrag'));
+  assert.ok(nudgeFn.length > 20);
+  assert.doesNotMatch(nudgeFn, /tear\(|onTear|onFree/);
+  // Reduced motion: the hint alone answers (values, not structure).
+  assert.match(nudgeFn, /reduced\(\)\) return;/);
+  assert.match(pass, /callbacks\.current\.onPoint\?\.\(\);\s*if \(reduced\(\)\) return;/);
+  const css = source('src/styles/entrance.css');
+  assert.match(css, /\.ec-pass:is\(\[data-lifted\], \[data-called\]\) \.ec-hint \{\s*color: #f4f4ed;/);
+  // The hint is read at a glance: 12 px and up on every screen.
+  const sizes = [...css.matchAll(/\.ec-hint \{[^}]*?font-size: ([\d.]+)px/g)].map((m) => Number(m[1]));
+  assert.ok(sizes.length >= 2);
+  sizes.forEach((size) => assert.ok(size >= 12, String(size)));
 });
 
 // ── The stub, kept ──

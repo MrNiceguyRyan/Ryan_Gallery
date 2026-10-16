@@ -6,6 +6,7 @@ import { tr } from '../../i18n/dict';
 import {
   HOVER_PEEL_DEG,
   HOVER_RATE,
+  NUDGE,
   PASS_DRAG,
   PASS_HINGE,
   PASS_URL,
@@ -24,6 +25,7 @@ import {
   rubber,
   passResponse,
   peekAngle,
+  peekDeg,
   type FreeStub,
   type PassFields,
 } from '../../lib/boardingPass';
@@ -50,8 +52,11 @@ import {
 // the screen): the entrance keeps it with the reader and flies it onto stop
 // 01's cover. Hovered (or focused, or pressed) the stub lifts a hair on its
 // perforation; a click on the main part peels the stub at its top notch and
-// lays it back (that is the way in). Nothing else tears it: no drag, no
-// scroll, no timer. The pass can be picked up and moved (boardingPass.ts,
+// lays it back (that is the way in), far enough to be seen on a phone's
+// small stub (boardingPass.ts PEEK); a wheel, a scroll key or a swipe on the
+// first screen nudges it the same way, less (`nudge`, from EntranceIntro).
+// Nothing else tears it: no drag, no scroll, no timer. The pass can be
+// picked up and moved (boardingPass.ts,
 // PASS_DRAG, PAPER): held anywhere — the stub too — it goes with the hand
 // once the press has travelled past the threshold (then it is not a
 // click), like paper: on a spring, swinging about the held point, leaning
@@ -68,6 +73,9 @@ export interface PassHandle {
   /** Tear the stub off (as a click on it does). */
   tear: () => void;
   torn: () => boolean;
+  /** Nudge the stub on its perforation (a wheel, a scroll key or a swipe
+   *  on the first screen, EntranceIntro): it never tears. */
+  nudge: () => void;
 }
 
 export interface StubHandover {
@@ -90,6 +98,9 @@ interface Props {
   onFree?: (stub: StubHandover) => void;
   /** The stub is lifted (hovered, focused, pressed): the hint answers. */
   onLift?: (lifted: boolean) => void;
+  /** The main part was clicked (the stub peels to show the way in): the
+   *  hint answers too. */
+  onPoint?: () => void;
   /** What moves when the pass is carried (the pass and what goes with it:
    *  its hint); the pass itself when not given. */
   carry?: RefObject<HTMLElement | null>;
@@ -117,7 +128,7 @@ const mulAffine = (A: Affine, B: Affine): Affine => [
   A[1] * B[4] + A[3] * B[5] + A[5],
 ];
 
-export default function BoardingPass({ fields, handle, interactive, onTear, onFree, onLift, carry }: Props) {
+export default function BoardingPass({ fields, handle, interactive, onTear, onFree, onLift, onPoint, carry }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLDivElement>(null);
   const seatRef = useRef<HTMLDivElement>(null);
@@ -129,15 +140,16 @@ export default function BoardingPass({ fields, handle, interactive, onTear, onFr
   const [phase, setPhase] = useState<'whole' | 'torn'>('whole');
   const interactiveRef = useRef(interactive);
   interactiveRef.current = interactive;
-  const callbacks = useRef({ onTear, onFree, onLift });
-  callbacks.current = { onTear, onFree, onLift };
+  const callbacks = useRef({ onTear, onFree, onLift, onPoint });
+  callbacks.current = { onTear, onFree, onLift, onPoint };
   const carryRef = useRef(carry);
   carryRef.current = carry;
   // The imperative side, filled in by the effect below.
-  const api = useRef<PassHandle>({ tear: () => {}, torn: () => false });
+  const api = useRef<PassHandle>({ tear: () => {}, torn: () => false, nudge: () => {} });
   useImperativeHandle(handle, () => ({
     tear: () => api.current.tear(),
     torn: () => api.current.torn(),
+    nudge: () => api.current.nudge(),
   }), []);
 
   // The QR code: encoded once, the same on the server and the client.
@@ -197,8 +209,11 @@ export default function BoardingPass({ fields, handle, interactive, onTear, onFr
     let hovered = false;
     let focused = false;
     let pressed = false;
-    // A peek's start (ms) while it plays.
+    // A peek's (or a nudge's) start (ms) while it plays, its peak (deg) and
+    // its length.
     let peekStart = -1;
+    let peekPeak = 0;
+    let peekMs = PEEK_MS;
     let play: { from: number; to: number; start: number; dur: number; done?: () => void } | null = null;
     let raf = 0;
     let last = 0;
@@ -289,7 +304,7 @@ export default function BoardingPass({ fields, handle, interactive, onTear, onFr
       // The lift on the perforation (hover, focus, a press) and a click's
       // peek: the stub's top corner comes away about a point just below its
       // top notch, on top of whatever the tear is doing.
-      const peek = peekStart >= 0 && !r ? peekAngle((performance.now() - peekStart) / PEEK_MS) : 0;
+      const peek = peekStart >= 0 && !r ? peekAngle((performance.now() - peekStart) / peekMs, peekPeak) : 0;
       const deg = r ? 0 : Math.max(peel, peek);
       if (deg > 0.005) {
         const t = (deg * Math.PI) / 180;
@@ -359,7 +374,7 @@ export default function BoardingPass({ fields, handle, interactive, onTear, onFr
         } else moving = true;
       }
       if (peekStart >= 0) {
-        if (performance.now() - peekStart >= PEEK_MS || tearPhase !== 'whole') peekStart = -1;
+        if (performance.now() - peekStart >= peekMs || tearPhase !== 'whole') peekStart = -1;
         else moving = true;
       }
       // The paper (held, sliding, settling, squared for the tear).
@@ -494,13 +509,34 @@ export default function BoardingPass({ fields, handle, interactive, onTear, onFr
       if (swallowClick) return;
       tear();
     };
+    // The peel that shows the way in: set by how far the stub's corner
+    // travels (boardingPass.ts PEEK), so a phone's small stub is seen to move.
+    const peekAt = (spec: Parameters<typeof peekDeg>[2], ms: number) => {
+      const deg = peekDeg(L.seatW, L.seatH, spec);
+      // A larger peel still playing is not cut short by a smaller one.
+      if (peekStart >= 0 && performance.now() - peekStart < peekMs && peekPeak > deg) return;
+      peekStart = performance.now();
+      peekPeak = deg;
+      peekMs = ms;
+      wake();
+    };
     const onMainClick = (event: MouseEvent) => {
       if (tearButton.contains(event.target as Node)) return;
       if (swallowClick) return;
-      if (!interactiveRef.current || reduced()) return;
+      if (!interactiveRef.current) return;
       if (passResponse('main', 'click', tearPhase !== 'whole') !== 'peek') return;
-      peekStart = performance.now();
-      wake();
+      // The hint answers with it (EntranceIntro); under reduced motion it
+      // alone: values, not structure.
+      callbacks.current.onPoint?.();
+      if (reduced()) return;
+      peekAt(undefined, PEEK_MS);
+    };
+    // A wheel, a scroll key or a swipe on the first screen: a smaller peel,
+    // never a tear (the page answers it, EntranceIntro; and the hint).
+    const nudge = () => {
+      if (tearPhase !== 'whole' || !interactiveRef.current || held || reduced()) return;
+      if (passResponse('elsewhere', 'wheel') !== 'nudge') return;
+      peekAt(NUDGE, NUDGE.ms);
     };
     const noDrag = (event: Event) => event.preventDefault();
 
@@ -626,6 +662,7 @@ export default function BoardingPass({ fields, handle, interactive, onTear, onFr
     api.current = {
       tear,
       torn: () => tearPhase !== 'whole',
+      nudge,
     };
 
     const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;

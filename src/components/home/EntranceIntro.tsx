@@ -6,9 +6,11 @@ import {
   ARRIVAL_SECONDS,
   COVER_REVEAL,
   GLIDE_AFTER_FREE_MS,
+  NUDGE,
   assemblyAt,
   coverBlocks,
   coverWords,
+  nudgeDue,
   passFields,
   type CoverBlock,
   type CoverFacts,
@@ -56,6 +58,13 @@ import { T, useT } from '../../i18n/react';
 // drawn, HomePage takes it off). Reduced motion: values, not structure —
 // the words are simply there, the pass too, the stub fades where it is and
 // the page cuts.
+//
+// The first screen holds the page (the pass is the one way on), so a wheel,
+// the scroll keys or a swipe up are answered there rather than lost (owner,
+// 2026-10-16: 为什么会完全没反应): the stub nudges on its perforation and the
+// hint brightens for a moment — once per gesture, never a tear
+// (boardingPass.ts NUDGE, nudgeDue). A tap on the pass's body brightens the
+// hint as its stub peels. Under reduced motion the hint alone answers.
 //
 // Nothing here reads a rect per frame: the explorer's top once per glide.
 
@@ -138,6 +147,15 @@ export default function EntranceIntro({ facts, first, nextTop, onArrive, onGlide
   const [compose, setCompose] = useState<Compose | undefined>(undefined);
   const [torn, setTorn] = useState(false);
   const [lifted, setLifted] = useState(false);
+  // The hint brightened for a moment (a nudge, a tap on the pass's body).
+  const [called, setCalled] = useState(false);
+  const callTimer = useRef(0);
+  const call = useCallback(() => {
+    window.clearTimeout(callTimer.current);
+    setCalled(true);
+    callTimer.current = window.setTimeout(() => setCalled(false), NUDGE.hintMs);
+  }, []);
+  useEffect(() => () => window.clearTimeout(callTimer.current), []);
   const fields = useMemo(() => passFields(first), [first]);
   const blocks = useMemo(() => coverBlocks(facts, first), [facts, first]);
   // The same cover in Chinese: the same blocks in the same order (the
@@ -320,6 +338,75 @@ export default function EntranceIntro({ facts, first, nextTop, onArrive, onGlide
   );
 
   const ready = compose === 'done' && !covered;
+  const answerable = useRef(false);
+  answerable.current = ready && !torn;
+
+  // ── Scrolled at: answered ──
+  // A wheel down, a scroll key, a swipe up: the stub nudges and the hint
+  // brightens, once per gesture (`nudgeDue`: a trackpad's glide, a held key
+  // are one). On a screen too short for the entrance, which scrolls inside,
+  // the gesture is the screen's own until it is at its end. Nothing here
+  // tears: the pass's handle has no tear in it for this.
+  useEffect(() => {
+    const intro = sectionRef.current?.querySelector<HTMLElement>('.entrance-intro');
+    if (!intro) return;
+    let lastNudge = -Infinity;
+    let lastInput = -Infinity;
+    const answer = () => {
+      const now = performance.now();
+      const due = nudgeDue(lastNudge, lastInput, now);
+      lastInput = now;
+      if (!due || !answerable.current) return;
+      if (intro.scrollTop + intro.clientHeight < intro.scrollHeight - 2) return;
+      lastNudge = now;
+      pass.current?.nudge();
+      call();
+    };
+    const onWheel = (event: WheelEvent) => {
+      if (event.ctrlKey || event.deltaY < NUDGE.wheelMin) return;
+      answer();
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.key !== 'ArrowDown' && event.key !== 'PageDown' && event.key !== 'End' && event.key !== ' ') return;
+      // A control's own keys (Space on the stub is its tear, the arrows
+      // carry the pass) are its own.
+      const target = event.target as Element | null;
+      if (target?.closest?.('a, button, input, textarea, select, [contenteditable="true"], [role="radio"], .bp')) return;
+      answer();
+    };
+    // A swipe up (the finger going up: the page asked to go on), not one
+    // that starts on the pass (that carries it).
+    let touch: { y: number; done: boolean } | null = null;
+    const onTouchStart = (event: TouchEvent) => {
+      const target = event.target as Element | null;
+      touch = event.touches.length === 1 && !target?.closest?.('.bp') ? { y: event.touches[0].clientY, done: false } : null;
+    };
+    const onTouchMove = (event: TouchEvent) => {
+      if (!touch || touch.done || event.touches.length !== 1) return;
+      if (touch.y - event.touches[0].clientY < NUDGE.swipePx) return;
+      touch.done = true;
+      answer();
+    };
+    const onTouchEnd = () => {
+      touch = null;
+    };
+    window.addEventListener('wheel', onWheel, { passive: true });
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('touchstart', onTouchStart, { passive: true });
+    window.addEventListener('touchmove', onTouchMove, { passive: true });
+    window.addEventListener('touchend', onTouchEnd, { passive: true });
+    window.addEventListener('touchcancel', onTouchEnd, { passive: true });
+    return () => {
+      window.removeEventListener('wheel', onWheel);
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('touchstart', onTouchStart);
+      window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('touchend', onTouchEnd);
+      window.removeEventListener('touchcancel', onTouchEnd);
+    };
+  }, [call]);
+
   const style = {
     ['--ec-step' as string]: `${COVER_REVEAL.stepMs}ms`,
     ['--ec-dur' as string]: `${COVER_REVEAL.durMs}ms`,
@@ -392,7 +479,7 @@ export default function EntranceIntro({ facts, first, nextTop, onArrive, onGlide
               ))}
             </div>
           </div>
-          <div ref={stageRef} className="ec-pass" data-lifted={lifted ? '' : undefined}>
+          <div ref={stageRef} className="ec-pass" data-lifted={lifted ? '' : undefined} data-called={called ? '' : undefined}>
             <BoardingPass
               fields={fields}
               handle={pass}
@@ -400,6 +487,7 @@ export default function EntranceIntro({ facts, first, nextTop, onArrive, onGlide
               onTear={onTear}
               onFree={onFree}
               onLift={setLifted}
+              onPoint={call}
               carry={stageRef}
             />
             <p className="ec-hint" data-asm="hint" aria-hidden="true">

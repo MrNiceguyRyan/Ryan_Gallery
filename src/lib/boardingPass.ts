@@ -481,8 +481,8 @@ export const revealEnd = (blocks: number) => (blocks > 0 ? revealAt(blocks - 1) 
 // sentence or FROM), "you" into
 // PASSENGER, the archive's years into DATE — each lifting off its word (the
 // word goes with it, and comes back once it has landed: never printed
-// twice), all landed before the print is done. Then the hint. Times are ms
-// from the assembly's start.
+// twice), all landed before the print is done. The hint comes in with the
+// stub it names. Times are ms from the assembly's start.
 export type AssemblyPart = 'paper' | 'stub' | 'band' | 'route' | 'grid' | 'qr' | 'stubprint';
 export type PassFlight = 'to' | 'you' | 'date';
 export const PASS_ASSEMBLY = {
@@ -502,8 +502,11 @@ export const PASS_ASSEMBLY = {
   flights: { ms: 700, bow: 60, at: { to: 60, you: 150, date: 240 } },
   /** A word that flew comes back into its sentence over this long, ms. */
   wordBackMs: 200,
-  /** "Tear the stub to begin". */
-  hint: { at: 820, ms: 380 },
+  /** "Tear the stub to begin": in with the stub it names (owner,
+   *  2026-10-16, the hint sooner: it was the last part in, at 820 ms, about
+   *  7 s into a first visit; now about 6.3 s, and the pass is tearable
+   *  0.24 s sooner, the assembly ending with its print). */
+  hint: { at: 260, ms: 380 },
 } as const;
 
 export interface AssemblyItem {
@@ -538,14 +541,20 @@ export const assemblyAt = (blocks: number) => revealAt(Math.max(0, blocks - 1)) 
 // Only the stub tears it, and only when asked: a click or a tap on the stub,
 // or Enter / Space on it (a real button). Hovering it shows it can be torn
 // (the stub lifts a hair on its perforation); a click on the main part shows
-// where (the stub peels at its top notch and lies back). Nothing else — no
-// drag, no wheel, no scroll, no timer — ever tears it.
+// where (the stub peels at its top notch and lies back, the hint brightens).
+// A wheel, the scroll keys or a swipe up anywhere on the first screen —
+// the page itself does not scroll, the pass is the way on (owner: 需要亲自
+// 点击右侧才能撕下来) — is answered, never ignored (owner, 2026-10-16: 为什么
+// 会完全没反应): the stub nudges on its perforation and the hint brightens
+// for a moment, once per gesture (`nudgeDue`). Nothing else — no drag, no
+// wheel, no scroll, no timer — ever tears it.
 export type PassTarget = 'stub' | 'main' | 'elsewhere';
 export type PassInput = 'click' | 'key' | 'hover' | 'press' | 'drag' | 'wheel' | 'scroll' | 'idle';
-export type PassResponse = 'tear' | 'peek' | 'lift' | 'none';
+export type PassResponse = 'tear' | 'peek' | 'lift' | 'nudge' | 'none';
 
 export function passResponse(target: PassTarget, input: PassInput, torn = false): PassResponse {
   if (torn) return 'none';
+  if (input === 'wheel' || input === 'scroll') return 'nudge';
   if (target === 'stub') {
     if (input === 'click' || input === 'key') return 'tear';
     if (input === 'hover' || input === 'press') return 'lift';
@@ -567,18 +576,45 @@ export const HOVER_RATE = 14;
 export const PEEK_PIVOT = 0.2;
 /** A click on the main part: the stub peels at its top notch and lies back
  *  (the way in is the stub). The peel's angle `k` (0 → 1) of the way through
- *  PEEK_MS: up quickly, down softly. */
+ *  its length: up quickly, down softly, to `peak` degrees (PEEK_DEG unless
+ *  given: `peekDeg` sets it from the stub's size). */
 export const PEEK_DEG = 4;
-export const PEEK_MS = 380;
-export function peekAngle(k: number): number {
+export const PEEK_MS = 520;
+export function peekAngle(k: number, peak: number = PEEK_DEG): number {
   const t = clamp01(k);
   const up = 0.32;
   if (t <= up) {
     const a = t / up;
-    return PEEK_DEG * (1 - (1 - a) * (1 - a));
+    return peak * (1 - (1 - a) * (1 - a));
   }
   const b = (t - up) / (1 - up);
-  return PEEK_DEG * (1 - b * b * (3 - 2 * b));
+  return peak * (1 - b * b * (3 - 2 * b));
+}
+/** How far the stub's far corner travels in a peek, px, and the angle's
+ *  bounds. Set by the corner's travel, not one angle for every size: 4°
+ *  moved a phone's 97 px stub by about 11 px over 0.38 s, barely seen
+ *  (round wf49: a newcomer's first tap, on the pass's body, seemed to do
+ *  nothing); now about 7.3° on a phone (20 px), 5° on a laptop's pass,
+ *  and longer (0.52 s). */
+export const PEEK = { travel: 20, minDeg: PEEK_DEG, maxDeg: 9 } as const;
+/** The nudge that answers a wheel, a scroll key or a swipe up: a smaller
+ *  peel (12 px of travel), as long; the hint brightens with it for
+ *  `hintMs`. A new one only once the gesture has paused (`pauseMs`: a
+ *  trackpad's glide is one gesture) and `coolMs` after the last — never a
+ *  jitter. A swipe is one once the finger has gone `swipePx` up. */
+export const NUDGE = { travel: 12, minDeg: 2.6, maxDeg: 5, ms: PEEK_MS, hintMs: 1100, coolMs: 1200, pauseMs: 300, swipePx: 24, wheelMin: 4 } as const;
+/** The peel, deg, that moves the far corner of a `w` × `h` stub (about its
+ *  pivot, PEEK_PIVOT down the seam) by `travel` px, within its bounds. */
+export function peekDeg(w: number, h: number, spec: { travel: number; minDeg: number; maxDeg: number } = PEEK): number {
+  const reach = Math.hypot(w, (1 - PEEK_PIVOT) * h);
+  if (!(reach > 0)) return spec.minDeg;
+  const deg = (spec.travel / reach) * (180 / Math.PI);
+  return Math.min(spec.maxDeg, Math.max(spec.minDeg, deg));
+}
+/** A nudge is due: `coolMs` since the last one and the input paused for
+ *  `pauseMs` before this one (times in ms; -Infinity for never). */
+export function nudgeDue(lastNudge: number, lastInput: number, now: number): boolean {
+  return now - lastNudge >= NUDGE.coolMs && now - lastInput >= NUDGE.pauseMs;
 }
 
 /** Approach `target` from `value` at `rate` per second (an exponential

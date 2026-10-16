@@ -237,14 +237,20 @@ html:is([data-reel='reel'], [data-reel='flight'], [data-reel='landed']) .entranc
   white-space: nowrap;
 }
 
-/* ── The hint under the stub (PROPOSED copy) ──────────────────────────── */
+/* ── The hint under the stub (PROPOSED copy) ────────────────────────────
+   Read at a glance (owner, 2026-10-16: it was 10–10.5 px, the smallest
+   words on the screen, and came last, about 7 s in; now in with the stub,
+   PASS_ASSEMBLY.hint). It brightens as the stub lifts, and for a moment
+   when the screen is scrolled at or the pass's body is tapped
+   ([data-called], EntranceIntro): the page's answer, and under reduced
+   motion its only one. */
 .ec-hint {
   display: inline-flex;
   align-items: center;
   gap: 10px;
   margin: 0;
   font-family: var(--font-ui);
-  font-size: 10.5px;
+  font-size: 12.5px;
   font-weight: 500;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -253,7 +259,7 @@ html:is([data-reel='reel'], [data-reel='flight'], [data-reel='landed']) .entranc
   transition-duration: var(--dur-out);
   transition-timing-function: var(--ease-arrive);
 }
-.ec-pass[data-lifted] .ec-hint {
+.ec-pass:is([data-lifted], [data-called]) .ec-hint {
   color: #f4f4ed;
   transition-duration: var(--dur-in);
 }
@@ -303,7 +309,55 @@ html:is([data-reel='reel'], [data-reel='flight'], [data-reel='landed']) .entranc
   }
   .ec-body { font-size: clamp(14px, min(4.3vw, 2.2svh), 18px); }
   .ec-m { line-height: 1.4; }
-  .ec-hint { font-size: 10px; }
+  .ec-hint { font-size: 12px; }
+}
+/* ── A phone on its side: the words and the pass side by side ─────────────
+   Owner, 2026-10-16 (横屏可以). Stacked, a 390 px tall screen showed only
+   the words: the pass began below it (at 844 × 390 its top was at 401 px,
+   its hint at 653), and a swipe carried it up under the nav. Here the words
+   take the left, the pass and its hint stand at the foot of the right, the
+   pass sized to the screen (`.bp` below), everything under the nav's bar
+   (its foot about 66 px down) and clear of the notch's side. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .ec {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto 1fr;
+    column-gap: clamp(24px, 4vw, 48px);
+    row-gap: clamp(10px, 3svh, 16px);
+    padding:
+      84px
+      max(var(--ec-side), env(safe-area-inset-right))
+      max(14px, env(safe-area-inset-bottom))
+      max(var(--ec-side), env(safe-area-inset-left));
+  }
+  .ec-head {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .ec-body {
+    grid-column: 1;
+    grid-row: 2;
+    max-width: 30em;
+    font-size: clamp(12.5px, min(1.7vw, 3.5svh), 16px);
+  }
+  .ec-pass {
+    grid-column: 2;
+    grid-row: 1 / -1;
+    align-self: end;
+    gap: 10px;
+  }
+  .ec-kicker {
+    margin-bottom: 10px;
+    font-size: 10px;
+  }
+  .ec-xl,
+  .ec-xl-quiet {
+    font-size: clamp(22px, min(3.9vw, 7.4svh), 34px);
+    line-height: 1.04;
+  }
+  .ec-m { line-height: 1.38; }
+  .ec-m + .ec-m { margin-top: 0.45em; }
+  .ec-hint { font-size: 12px; }
 }
 
 /* ── The boarding pass ───────────────────────────────────────────────────
@@ -345,7 +399,8 @@ html:is([data-reel='reel'], [data-reel='flight'], [data-reel='landed']) .entranc
 @media (max-width: 1023px) {
   .bp { --bp-w: round(down, min(600px, calc(100vw - 2 * max(24px, 6vw))), 2px); }
 }
-@media (max-width: 639px) {
+/* A phone's pass, upright or on its side (its paper as narrow). */
+@media (max-width: 639px), (orientation: landscape) and (max-height: 500px) {
   .bp,
   .bp-hand {
     /* Across the screen, a little taller than the desktop's (its QR larger
@@ -358,7 +413,15 @@ html:is([data-reel='reel'], [data-reel='flight'], [data-reel='landed']) .entranc
     --bp-hole: 1.2px;
     --bp-notch: 6.5px;
   }
+}
+@media (max-width: 639px) {
   .bp { --bp-w: round(down, calc(100vw - 32px), 2px); }
+}
+/* On its side: the right of the screen, never taller than the screen
+   leaves it under the nav with its hint (84 + 14 px of padding, 32 px for
+   the hint and its gap). */
+@media (orientation: landscape) and (max-height: 500px) {
+  .bp { --bp-w: round(down, min(44vw, 560px, calc((100svh - 130px) * 2.3)), 2px); }
 }
 
 .bp {
@@ -824,8 +887,9 @@ html:is([data-reel='reel'], [data-reel='flight'], [data-reel='landed']) .entranc
   fill: var(--bp-ink);
   shape-rendering: crispEdges;
 }
-/* A phone's pass: the same print, tightened to its narrower paper. */
-@media (max-width: 639px) {
+/* A phone's pass (upright or on its side): the same print, tightened to its
+   narrower paper. */
+@media (max-width: 639px), (orientation: landscape) and (max-height: 500px) {
   .bp-main { column-gap: calc(var(--bp-u) * 2.4); }
   .bp-route {
     gap: calc(var(--bp-u) * 1.6);
