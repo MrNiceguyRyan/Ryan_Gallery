@@ -331,13 +331,17 @@ export interface WordPart {
 // inside one: after a closing mark (，。、…), where Han meets a figure or a
 // Latin word, and where the copy marks a break with a zero-width space
 // (U+200B) — "一台" or "地方" is never split across two lines (a phone set
-// "一 / 台相机"). A landed word is a unit of its own. The same, char for
-// char, on the server and the client (no Intl.Segmenter: its dictionary
-// differs between ICU builds).
+// "一 / 台相机"). A landed word is a unit of its own — except where the copy
+// joins it to the phrase before with a word joiner (U+2060): a measure word
+// and its noun are one phrase, so "一台⁠{camera}" is set as one word (a
+// phone set "Ryan Xu，一台 / 相机"), like the English "a camera" (a no-break
+// space). The same, char for char, on the server and the client (no
+// Intl.Segmenter: its dictionary differs between ICU builds).
 const HAN = /\p{Script=Han}/u;
 const CLOSING = /^[，。、；：！？）》」』’”…—·％%]/;
 const OPENING = /[（《「『‘“]$/;
 const ZWSP = '\u200b';
+const WJ = '\u2060';
 function hanUnits(text: string): string[] {
   if (!HAN.test(text)) return [text.split(ZWSP).join('')];
   const units: string[] = [];
@@ -351,6 +355,12 @@ function hanUnits(text: string): string[] {
   for (const ch of Array.from(text)) {
     if (ch === ZWSP) {
       if (!OPENING.test(run)) flush();
+      continue;
+    }
+    // A word joiner stays on the phrase it ends (splitHan joins the next).
+    if (ch === WJ) {
+      if (run) run += ch;
+      else if (units.length) units[units.length - 1] += ch;
       continue;
     }
     if (CLOSING.test(ch)) {
@@ -371,7 +381,7 @@ function hanUnits(text: string): string[] {
   return units;
 }
 const tightBetween = (left: string, right: string) =>
-  (HAN.test(left) || HAN.test(right)) && !CLOSING.test(right) && !OPENING.test(left) && !/\u00a0$/.test(left);
+  (HAN.test(left) || HAN.test(right)) && !CLOSING.test(right) && !OPENING.test(left) && !/[\u00a0\u2060]$/.test(left);
 
 /** A word (parts with no space between) split where Chinese may break. */
 function splitHan(word: WordPart[]): WordPart[][] {
@@ -396,7 +406,8 @@ function splitHan(word: WordPart[]): WordPart[][] {
     else current.push(unit);
   });
   if (current.length) out.push(current);
-  return out;
+  // (The joiner has done its work: it is not set.)
+  return out.map((parts) => parts.map((part) => (part.text.includes(WJ) ? { ...part, text: part.text.split(WJ).join('') } : part)));
 }
 
 /** A block's pieces as words (split on white space — never on a no-break

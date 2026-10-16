@@ -101,7 +101,8 @@ export const zh: Record<keyof typeof en, string> = {
 
   'about.signoff.line1': '永远在{chasing}',
   'about.signoff.chasing': '追逐',
-  'about.signoff.line2': '那一束{light}。',
+  // (\u2060: "一束" stays with its noun, 光, on any width.)
+  'about.signoff.line2': '那一束\u2060{light}。',
   'about.signoff.light': '光',
 
   'about.colophon.type': '字体',

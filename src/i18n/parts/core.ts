@@ -62,7 +62,9 @@ export const zh: Record<keyof typeof en, string> = {
   '404.navAria': '错误页导航',
   '404.home': '首页',
   '404.kicker': '404 · 缺失的一帧',
-  '404.headline': '这一帧从未曝光。',
+  // (\u200b: the one place the headline breaks — 404.astro sets it
+  // keep-all, so "这一帧" and "从未曝光" are never split; it broke "从 / 未".)
+  '404.headline': '这一帧\u200b从未曝光。',
   '404.body': '这个地址指向档案之外。回到索引，从一个已知的坐标继续。',
   '404.return': '回到档案',
   '404.footer': 'Ryan Xu · 影像档案',
