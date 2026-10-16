@@ -1,7 +1,9 @@
 // Small things a reader meets (wf50): the small labels' ink reads at 4.5:1
 // at their own size, a keyboard ring is the house's lime, the Chinese dek has
-// room between its lines, and under reduced motion the film's still is the
-// first thing painted (no olive page and wordmark first, no empty page after).
+// room between its lines, under reduced motion the film's still is the first
+// thing painted (no olive page and wordmark first, no empty page after), and
+// on /about the nav never sits on the page's own name (its band, once the
+// page has moved).
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
@@ -89,4 +91,24 @@ test('reduced motion: the still is the first paint — the failsafe keeps its 12
   const still = entrance.slice(entrance.indexOf('@media (prefers-reduced-motion: reduce) {'));
   assert.match(still, /\.entrance\[data-compose='wait'\] :is\(\.ec-w, \.ec-p, \.ec-found:not\(\[data-flown\]\)\) \{\s*opacity: 1;/);
   assert.match(still, /\.ec-pass:not\(\[data-assembling\]\) \{\s*visibility: visible;/);
+});
+
+test('/about: the nav takes a band once the page has moved, never before', () => {
+  const nav = source('src/components/Nav.tsx');
+  assert.match(source('src/pages/about.astro'), /<Nav client:load currentPath=\{currentPath\} scrim="scrolled" \/>/);
+  // Read from the scroll position, written only on a change; no layout read.
+  assert.match(nav, /const next = window\.scrollY > NAV_BAND_SCROLL;\s*if \(next === under\) return;/);
+  assert.match(nav, /nav\.toggleAttribute\('data-under', next\)/);
+  assert.doesNotMatch(nav, /getBoundingClientRect/);
+  // The always-on band (map, notes) is unchanged.
+  assert.match(nav, /scrim === true\s*\? 'bg-\[linear-gradient\(180deg,rgba\(40,44,32,0\.96\)_0%,rgba\(40,44,32,0\.84\)_72%,transparent_100%\)\] backdrop-blur-\[2px\]'/);
+  // The scrolled band: the page's olive on its own layer, faded; full behind
+  // the nav's line (to 72%), feathered only below it.
+  const band = rule(css, '.site-nav--band::before');
+  assert.match(band, /background: linear-gradient\(180deg, rgba\(40, 44, 32, 0\.98\) 0%, rgba\(40, 44, 32, 0\.98\) 72%, rgba\(40, 44, 32, 0\) 100%\);/);
+  assert.match(band, /z-index: -1;/);
+  assert.match(band, /opacity: 0;/);
+  assert.match(rule(css, '.site-nav--band[data-under]::before'), /opacity: 1;/);
+  // The wordmark stays bone on it (no difference blend against the band).
+  assert.match(rule(css, '.site-nav--band .nav-wordmark'), /mix-blend-mode: normal;/);
 });

@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent, type MouseEvent } from 'react';
+import { useEffect, useRef, type KeyboardEvent, type MouseEvent } from 'react';
 import { NOTES_LIVE } from '../lib/notesNav';
 import { T, useLang, useT } from '../i18n/react';
 import { setLang } from '../i18n/lang';
@@ -7,8 +7,14 @@ import type { Lang } from '../i18n/runtime';
 
 interface Props {
   currentPath: string;
-  scrim?: boolean;
+  /** A backing band under the nav: always (true: the map and the notes,
+   *  whose content runs under it from the start), or 'scrolled' (/about:
+   *  clear at the top of the page, the band once the page has moved). */
+  scrim?: boolean | 'scrolled';
 }
+
+/** How far the page has moved before the nav takes its band ('scrolled'). */
+export const NAV_BAND_SCROLL = 8;
 
 /* ── The nav set: MAP · NOTES · ABOUT │ 中 EN ──
    Owner, 2026-09-30: 右上角的三个按钮也可以优化一下，补充中英文按钮. The three
@@ -135,14 +141,37 @@ export function NavSet({
 
 export default function Nav({ currentPath, scrim = false }: Props) {
   const t = useT();
+  const navRef = useRef<HTMLElement>(null);
+  // 'scrolled': the band comes in once the page has moved (the owner,
+  // 2026-10-16, 调整: on /about the wordmark and the set sat on the page's
+  // own big RYAN XU and the signature as they scrolled under). Read from
+  // the scroll position on each scroll (no layout read), written only when
+  // it changes; global.css draws and fades the band (.site-nav--band).
+  useEffect(() => {
+    const nav = navRef.current;
+    if (scrim !== 'scrolled' || !nav) return;
+    let under: boolean | null = null;
+    const read = () => {
+      const next = window.scrollY > NAV_BAND_SCROLL;
+      if (next === under) return;
+      under = next;
+      nav.toggleAttribute('data-under', next);
+    };
+    read();
+    window.addEventListener('scroll', read, { passive: true });
+    return () => window.removeEventListener('scroll', read);
+  }, [scrim]);
   return (
     <nav
+      ref={navRef}
       aria-label={t('nav.aria')}
       data-site-nav
       className={`fixed top-0 left-0 w-full z-50 px-6 py-5 md:px-12 md:py-6 flex justify-between items-center gap-3 ${
-        scrim
+        scrim === true
           ? 'bg-[linear-gradient(180deg,rgba(40,44,32,0.96)_0%,rgba(40,44,32,0.84)_72%,transparent_100%)] backdrop-blur-[2px]'
-          : 'bg-transparent'
+          : scrim === 'scrolled'
+            ? 'site-nav--band bg-transparent'
+            : 'bg-transparent'
       }`}
       style={{
         paddingTop: 'max(1.25rem, env(safe-area-inset-top))',

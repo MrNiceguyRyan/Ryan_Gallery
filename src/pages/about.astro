@@ -150,7 +150,9 @@ const note: AboutNote | null = teased
     }
     root.setAttribute('data-about-entry', mode);
   </script>
-  <Nav client:load currentPath={currentPath} />
+  {/* The nav takes its band once the page moves: the page's own name and
+      the signature pass under it (Nav.tsx, scrim 'scrolled'). */}
+  <Nav client:load currentPath={currentPath} scrim="scrolled" />
   <AboutPage
     client:load
     name={name}

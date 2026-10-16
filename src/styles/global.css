@@ -4771,6 +4771,34 @@ body.walkin-in .walkin-nav { transform: translateY(0); }
   -webkit-user-select: none;
   user-select: none;
 }
+/* The nav's band once the page has moved (Nav.tsx, scrim 'scrolled': /about).
+   The map's and the notes' band (Nav.tsx, scrim) in the page's own olive, on
+   its own layer under the wordmark and the set, so it can fade: clear at the
+   top of the page as before, and in once anything scrolls under the nav.
+   Held full behind the nav's line (the wordmark and the set end at 72% of
+   its height) and feathered only below it: /about's display type — its own
+   96px RYAN XU, the signature — read through the map's 84% (measured), so
+   here nothing is ever read through the wordmark or the set. */
+.site-nav--band::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(40, 44, 32, 0.98) 0%, rgba(40, 44, 32, 0.98) 72%, rgba(40, 44, 32, 0) 100%);
+  opacity: 0;
+  transition: opacity var(--dur-out) var(--ease-arrive);
+}
+.site-nav--band[data-under]::before {
+  opacity: 1;
+  transition-duration: var(--dur-swap);
+}
+/* The wordmark stays bone over its band: its difference blend sees only what
+   is inside the nav (a fixed layer is a group of its own), so it never did
+   anything here but would grey it on the band (bone → #d0ced0, measured). */
+.site-nav--band .nav-wordmark {
+  mix-blend-mode: normal;
+}
 .archive-plate--ticket .archive-photo-frame,
 .archive-ticket-stub {
   -webkit-mask-size: 100% 100%, 100% var(--ticket-pitch), 100% 100%, 100% 100%, 8px var(--ticket-torn, 0px);
