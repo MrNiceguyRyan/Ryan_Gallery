@@ -1913,7 +1913,9 @@ p.explorer-panel__tabs .explorer-panel__tab {
   --story-paper: #f3ede4;
   --story-ink: #1c1b17;
   --story-ink-2: rgba(28, 27, 23, 0.72);
-  --story-ink-3: rgba(28, 27, 23, 0.56);
+  /* The small labels' ink (9–11px: Photographs / Camera / Map, the parts'
+     labels, Contents): 64% reads 4.9:1 on the paper (56% was 3.8:1). */
+  --story-ink-3: rgba(28, 27, 23, 0.64);
   --story-rule: rgba(28, 27, 23, 0.16);
   --story-bone: #f4f4ed;
 }
@@ -2211,6 +2213,39 @@ p.explorer-panel__tabs .explorer-panel__tab {
   line-height: 1.28;
   letter-spacing: -0.005em;
   text-wrap: pretty;
+  /* 中: a Han line fills its em box, so the dek's Chinese is set at 1.6
+     (at 1.28 its two lines all but touched); the Latin keeps 1.28. */
+  --zh-leading: 1.6;
+}
+/* 中, on the map page: a Song stroke is a hairline, and the poster's street
+   lines through the dek read as more strokes (where a line crossed Miami's
+   dek the words stood at 3.6:1). A soft veil of the ground behind the dek
+   alone — the stock darkened as the ground there is (.story-spread__map::after),
+   feathered at every edge — so the map only recedes under the words; the
+   page is no darker (the owner, 2026-09-28: 背景很暗). On a phone the dek
+   already stands clear of the lines (6.4:1 or more where one crosses it). */
+@media (min-width: 1024px) {
+  html[data-lang='zh'] .story-spread__meta .story-dek {
+    position: relative;
+    isolation: isolate;
+  }
+  html[data-lang='zh'] .story-spread__meta .story-dek::before {
+    --dek-ground: color-mix(in srgb, var(--story-spread-paper) 78%, #0a0a09);
+    content: '';
+    position: absolute;
+    inset: -0.8em -1.6em;
+    z-index: -1;
+    pointer-events: none;
+    background: var(--dek-ground);
+    opacity: 0.6;
+    mask:
+      linear-gradient(90deg, transparent, #000 1.6em, #000 calc(100% - 1.6em), transparent),
+      linear-gradient(transparent, #000 0.8em, #000 calc(100% - 0.8em), transparent);
+    mask-composite: intersect;
+  }
+  html[data-lang='zh'] .story[data-map="dark"] .story-spread__meta .story-dek::before {
+    --dek-ground: color-mix(in srgb, var(--story-spread-paper) 55%, #0a0a09);
+  }
 }
 .story-credits {
   display: grid;
@@ -5185,6 +5220,22 @@ body.walkin-in .walkin-nav { transform: translateY(0); }
 .atlas-map-workspace .mapboxgl-ctrl-group button:hover {
   background-color: rgba(244, 244, 237, 0.065);
 }
+/* Keyboard focus: the house's lime ring (as the index rows and the reset
+   button), not Mapbox's blue glow; inside the button, whose corners follow
+   the group's (it clips them). */
+.atlas-map-workspace .mapboxgl-ctrl-group button:focus {
+  box-shadow: none;
+}
+.atlas-map-workspace .mapboxgl-ctrl-group button:focus-visible {
+  outline: 2px solid #d2ff00;
+  outline-offset: -2px;
+}
+.atlas-map-workspace .mapboxgl-ctrl-group button:first-child {
+  border-radius: calc(0.8rem - 1px) calc(0.8rem - 1px) 0 0;
+}
+.atlas-map-workspace .mapboxgl-ctrl-group button:last-child {
+  border-radius: 0 0 calc(0.8rem - 1px) calc(0.8rem - 1px);
+}
 .atlas-map-workspace .mapboxgl-ctrl-group .mapboxgl-ctrl-icon {
   background-size: 18px 18px;
   filter: invert(1) sepia(0.08);
@@ -5283,6 +5334,13 @@ body.travel-workspace-active {
   .atlas-map-workspace .mapboxgl-ctrl-bottom-right .mapboxgl-ctrl-group button + button {
     border-top: 0;
     border-left: 1px solid rgba(244, 244, 237, 0.08);
+  }
+  /* (Side by side: the focus ring's corners are the group's left and right.) */
+  .atlas-map-workspace .mapboxgl-ctrl-bottom-right .mapboxgl-ctrl-group button:first-child {
+    border-radius: calc(0.8rem - 1px) 0 0 calc(0.8rem - 1px);
+  }
+  .atlas-map-workspace .mapboxgl-ctrl-bottom-right .mapboxgl-ctrl-group button:last-child {
+    border-radius: 0 calc(0.8rem - 1px) calc(0.8rem - 1px) 0;
   }
 }
 
@@ -5673,7 +5731,8 @@ body.travel-workspace-active {
   color: #f4f4ed;
   transition-duration: var(--dur-in);
 }
-/* The chapter's frames in the issue's own numbering (the homepage's 01–58). */
+/* The chapter's frames in the issue's own numbering (the homepage's 01–58).
+   9px: 58% reads 4.8:1 on the rail (40% was 3.1:1). */
 .travel-index__range {
   grid-row: 1;
   grid-column: 3;
@@ -5681,7 +5740,7 @@ body.travel-workspace-active {
   font-size: 9px;
   letter-spacing: 0.06em;
   font-variant-numeric: tabular-nums;
-  color: rgba(244, 244, 237, 0.4);
+  color: rgba(244, 244, 237, 0.58);
 }
 .travel-index__meta {
   grid-row: 2;
