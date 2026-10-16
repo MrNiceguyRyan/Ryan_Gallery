@@ -18,6 +18,7 @@ import { usePressGive } from '../../lib/usePressGive';
 import { useInViewOnce } from '../../lib/useInViewOnce';
 import { stockPaper, stockStyle } from '../../lib/ticketStock';
 import { fileDims } from '../../lib/lightboxImage';
+import { currentLayers, popLayer, pushLayer, replaceLayer, subscribeLayers } from '../../lib/layerHistory';
 import { CSS_EASE, DUR, DUR_MS, EASE } from '../../lib/motion';
 import { travelPlateLeft } from '../../lib/travelPlate';
 import { chapterOrdinal } from '../../lib/chapterOrder';
@@ -27,6 +28,7 @@ import {
   formatPosition,
   formatPositionZh,
   frameRatio,
+  heroStandIn,
   isLandscape,
   openerRect,
   planStory,
@@ -35,6 +37,7 @@ import {
   storyBoxes,
   storyCamera,
   storyFrames,
+  type HeroStandIn,
   type Slot,
   type SlotBoxes,
   type SlotKind,
@@ -290,6 +293,10 @@ export interface MagazineLayoutProps {
    *  faded in and its panel risen, or its plate grown to the full screen):
    *  nothing of the page under it shows until the close begins. */
   onCovered?: () => void;
+  /** The cover the story was opened from, as already drawn on the page
+   *  (its decoded file's address): frame 01 stands in its box as it until
+   *  its own, larger file has come. */
+  coverStandIn?: string;
 }
 
 /** What the Homepage read off the plate in the click, before any scroll lock. */
@@ -670,6 +677,8 @@ function StoryFrame({
   eager,
   place,
   shared,
+  standIn,
+  onSettled,
 }: {
   photo: Photo;
   /** 0-based position in the story's frames. */
@@ -693,15 +702,33 @@ function StoryFrame({
   /** The frame's own place, for its accessible name. */
   place: string;
   shared: FrameShared;
+  /** What its box shows until its file is in (frame 01: HeroStandIn). */
+  standIn?: HeroStandIn | null;
+  /** Its file is in, or has failed (frame 01: the map page may fetch). */
+  onSettled?: () => void;
 }) {
   const reduce = useReducedMotion();
   const [figureRef, reach] = useFrameReach<HTMLElement>(armed && !!arrive, !!reduce);
   const imageRef = useRef<HTMLImageElement>(null);
   const [hasError, setHasError] = useState(false);
+  // Its file has painted: the stand-in under it goes.
+  const [loaded, setLoaded] = useState(false);
+  const onSettledRef = useRef(onSettled);
+  onSettledRef.current = onSettled;
   useEffect(() => {
     const image = imageRef.current;
     setHasError(!!image?.complete && image.naturalWidth === 0);
+    setLoaded(!!image?.complete && image.naturalWidth > 0);
+    if (image?.complete) onSettledRef.current?.();
   }, [photo.imageUrl]);
+  const standInStyle: CSSProperties | null = standIn && !loaded && !hasError
+    ? {
+        backgroundColor: standIn.color || undefined,
+        backgroundImage: standIn.image ? `url(${JSON.stringify(standIn.image)})` : undefined,
+        backgroundSize: 'cover',
+        backgroundPosition: 'center',
+      }
+    : null;
   // The entrance plays on the commit that shows the frame, before it is
   // painted, so its first keyframe is what the reader first sees. It leaves
   // nothing behind (fill: backwards), and once it has played the frame is
@@ -770,8 +797,9 @@ function StoryFrame({
             onFocus: (event: FocusEvent<HTMLButtonElement>) => shared.onHover(event.currentTarget),
             onBlur: () => shared.onHover(null),
             onPointerDown: pressGive.onPointerDown,
-            style: { scale: pressGive.scale },
+            style: { scale: pressGive.scale, ...standInStyle },
           })}
+          {...(!interactiveHover && standInStyle && { style: standInStyle })}
           {...(!interactiveHover && !reduce && {
             whileTap: { opacity: 0.9 },
           })}
@@ -787,7 +815,14 @@ function StoryFrame({
               right before a byte of the picture has arrived. */}
           <img
             ref={imageRef}
-            onError={() => setHasError(true)}
+            onError={() => {
+              setHasError(true);
+              onSettledRef.current?.();
+            }}
+            onLoad={() => {
+              setLoaded(true);
+              onSettledRef.current?.();
+            }}
             src={`${photo.imageUrl}?auto=format&w=1200&q=82`}
             srcSet={srcSet}
             sizes={sizes}
@@ -1838,6 +1873,7 @@ function OpeningSpread({
   terrain,
   entering,
   waiting,
+  fetchTerrain,
 }: {
   name: string;
   nameZh?: string;
@@ -1851,15 +1887,22 @@ function OpeningSpread({
   /** Arrived by a grow: the map develops once it has landed and decoded. */
   entering: boolean;
   waiting: boolean;
+  /** Frame 01 is in: the map may be fetched (until then it is not asked for
+   *  at all, and it develops when it comes). */
+  fetchTerrain: boolean;
 }) {
   const Heading = heading;
   const t = useT();
   const lang = useLang();
   const terrainRef = useRef<HTMLImageElement>(null);
   // Whether the map is still on its way. Read once at mount on a grown
-  // arrival (warmTerrain has normally decoded it during the grow); never on
-  // any other way in, which paints the map as sent.
-  const [decoding, setDecoding] = useState(entering && !!terrain);
+  // arrival (warmTerrain has normally decoded it during the grow), and
+  // whenever it is held for frame 01 (wf50, U2 #5: on a slow line the map
+  // page — decoration — was fetched first, as high as the photograph, and
+  // frame 01's box stayed grey ~7 s on Fast 3G). Held, the map is not asked
+  // for until frame 01 is in, and it develops when it comes, as after a
+  // grow: the stock and the type first, then the map.
+  const [decoding, setDecoding] = useState(!!terrain && (entering || !fetchTerrain));
   useLayoutEffect(() => {
     const image = terrainRef.current;
     if (image?.complete && image.naturalWidth > 0) setDecoding(false);
@@ -1874,12 +1917,14 @@ function OpeningSpread({
           <img
             ref={terrainRef}
             className="story-terrain-ink story-spread__terrain"
-            src={terrain}
+            src={fetchTerrain ? terrain : undefined}
             alt=""
             width={2000}
             height={1126}
             decoding="async"
-            fetchPriority="high"
+            // Decoration beside frame 01: never a high-priority preload
+            // ahead of the photograph.
+            fetchPriority="low"
             draggable={false}
             onLoad={() => setDecoding(false)}
           />
@@ -2260,6 +2305,7 @@ function LightboxShell({
   collectionNameZh,
   origin,
   resolveTarget,
+  onIndexChange,
 }: {
   photos: Photo[];
   activeIndex: number;
@@ -2268,6 +2314,7 @@ function LightboxShell({
   collectionNameZh?: string;
   origin: LightboxOrigin | null;
   resolveTarget: (index: number) => LightboxTarget | null;
+  onIndexChange?: (index: number) => void;
 }) {
   return (
     <Lightbox
@@ -2278,6 +2325,7 @@ function LightboxShell({
       collectionNameZh={collectionNameZh}
       origin={origin}
       resolveTarget={resolveTarget}
+      onIndexChange={onIndexChange}
     />
   );
 }
@@ -2302,6 +2350,7 @@ export default function MagazineLayout({
   entryOrigin,
   homeStubFor,
   onCovered,
+  coverStandIn,
 }: MagazineLayoutProps) {
   const reduce = useReducedMotion();
   const isPresent = useIsPresent();
@@ -2415,6 +2464,7 @@ export default function MagazineLayout({
     else grid.removeAttribute('data-hovered');
   }, []);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const lightboxIndexRef = useRef<number | null>(null);
   // The box of the frame that opened the viewer, read at click time.
   const [lightboxOrigin, setLightboxOrigin] = useState<LightboxOrigin | null>(null);
   // A viewer opened from the end page's Plates goes back to its plate, which
@@ -2463,7 +2513,58 @@ export default function MagazineLayout({
     const src = image?.complete && image.naturalWidth > 0 ? image.currentSrc || image.src : '';
     setLightboxOrigin(box ? { x: box.x, y: box.y, width: box.width, height: box.height, src: src || undefined } : null);
     setLightboxIndex(index);
+    // The viewer is a history entry (src/lib/layerHistory.ts): Back closes
+    // it, back into the story.
+    if (lightboxIndexRef.current === null) pushLayer({ k: 'frame', i: index });
+    lightboxIndexRef.current = index;
   };
+  const closeLightbox = useCallback(() => {
+    if (lightboxIndexRef.current !== null) popLayer('frame');
+    lightboxIndexRef.current = null;
+    window.clearTimeout(frameEntryTimerRef.current);
+    setLightboxIndex(null);
+  }, []);
+  // The frame the viewer is on, written into its entry a beat after paging
+  // stops (a held arrow pages many times a second, and browsers limit how
+  // often an entry may be rewritten): Forward opens it there again.
+  const frameEntryTimerRef = useRef(0);
+  const onViewerIndex = useCallback((index: number) => {
+    window.clearTimeout(frameEntryTimerRef.current);
+    frameEntryTimerRef.current = window.setTimeout(() => {
+      if (lightboxIndexRef.current !== null) replaceLayer('frame', { k: 'frame', i: index });
+    }, 400);
+  }, []);
+  useEffect(() => () => window.clearTimeout(frameEntryTimerRef.current), []);
+  // Back and Forward: the viewer open where the entry says, or closed. An
+  // entry this page opened with the viewer open (Forward into it; a reload
+  // of a story's address with the viewer open) opens it at once.
+  const photoCountRef = useRef(0);
+  const reopenFrame = useCallback((index: number) => {
+    if (index < 0 || index >= photoCountRef.current) return false;
+    const cell = containerRef.current?.querySelector<HTMLElement>(`[data-frame-index="${index}"]`) ?? null;
+    lightboxIndexRef.current = null;
+    // Opened from the history: its entry is already there.
+    plateReturnRef.current = false;
+    const box = cell && cell.offsetParent !== null ? cell.getBoundingClientRect() : null;
+    const image = cell?.querySelector('img');
+    const src = image?.complete && image.naturalWidth > 0 ? image.currentSrc || image.src : '';
+    setLightboxOrigin(box && box.width > 0 ? { x: box.x, y: box.y, width: box.width, height: box.height, src: src || undefined } : null);
+    setLightboxIndex(index);
+    lightboxIndexRef.current = index;
+    return true;
+  }, []);
+  useEffect(() => subscribeLayers((layers) => {
+    const frame = layers.find((layer) => layer.k === 'frame');
+    if (!frame || frame.k !== 'frame') {
+      if (lightboxIndexRef.current === null) return false;
+      window.clearTimeout(frameEntryTimerRef.current);
+      lightboxIndexRef.current = null;
+      setLightboxIndex(null);
+      return true;
+    }
+    if (lightboxIndexRef.current !== null) return false;
+    return reopenFrame(frame.i);
+  }), [reopenFrame]);
   const [sharedBodyReady, setSharedBodyReady] = useState(!sharedEntry || !!reduce);
   // Touch devices: skip the "dim every other photo when one is hovered"
   // effect — the user can't trigger or escape it cleanly, and the hover
@@ -2471,6 +2572,7 @@ export default function MagazineLayout({
   const canHover = useHoverCapable();
   useEffect(() => {
     markHoveredFrame(null);
+    lightboxIndexRef.current = null;
     setLightboxIndex(null);
   }, [collection._id, markHoveredFrame]);
 
@@ -2510,6 +2612,18 @@ export default function MagazineLayout({
   // its plan. The boxes' CSS does not depend on the window; the pixel values
   // at the design window (1728×1000) only feed `sizes`.
   const { frames: photos, ratios, slots, sections } = useMemo(() => storyPlanFor(collection), [collection]);
+  photoCountRef.current = photos.length;
+  // The entry this story opened on has the viewer open (a reload of the
+  // story's address with it open, Forward into it): open it there.
+  useEffect(() => {
+    const frame = currentLayers().find((layer) => layer.k === 'frame');
+    if (!frame || frame.k !== 'frame' || lightboxIndexRef.current !== null) return;
+    const raf = window.requestAnimationFrame(() => {
+      if (lightboxIndexRef.current === null) reopenFrame(frame.i);
+    });
+    return () => window.cancelAnimationFrame(raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const boxes = useMemo(() => storyBoxes(slots, ratios, 1728, 1000), [slots, ratios]);
   // How each slot's frames arrive: four photographic entrances dealt in
   // reading order (src/lib/storyEntrance.ts), aligned with `slots`; the
@@ -3249,6 +3363,13 @@ export default function MagazineLayout({
     onOpen: (index, element) => openLightbox(index, element),
   };
   const openerPhoto = photos[0];
+  // Frame 01 is in (its file loaded, or failed): the map page's terrain may
+  // be fetched now (OpeningSpread). A terrain already warm (a turn's) is not
+  // held.
+  const [heroInId, setHeroInId] = useState<string | null>(null);
+  const storyId = collection._id;
+  const onHeroIn = useCallback(() => setHeroInId(storyId), [storyId]);
+  const fetchTerrain = !terrain || !openerPhoto || heroInId === storyId || terrainDecoded(terrain);
   // The inside pages, slot by slot (the end page is its own component).
   const chapterHeading = standalone ? 'h2' : 'h3';
   const slotViews = boxes.slice(1).flatMap((box, index) => {
@@ -3459,6 +3580,7 @@ export default function MagazineLayout({
                 terrain={terrain}
                 entering={enteringId === collection._id && !reduce}
                 waiting={spreadWaiting}
+                fetchTerrain={fetchTerrain}
               />
               <div ref={frameGridRef} data-frame-grid className="story-sheet">
                 {/* The spread's right page: frame 01, at its own ratio. On
@@ -3481,6 +3603,8 @@ export default function MagazineLayout({
                       eager
                       place={places[0] ?? ''}
                       shared={frameShared}
+                      standIn={heroStandIn(openerPhoto, collection, coverStandIn)}
+                      onSettled={onHeroIn}
                     />
                   )}
                   {/* A landscape frame 01 has paper under it: its caption,
@@ -3588,11 +3712,12 @@ export default function MagazineLayout({
           <LightboxShell
             photos={photos}
             activeIndex={lightboxIndex}
-            onClose={() => setLightboxIndex(null)}
+            onClose={closeLightbox}
             collectionName={collection.name}
             collectionNameZh={collection.nameZh}
             origin={lightboxOrigin}
             resolveTarget={resolveFrameTarget}
+            onIndexChange={onViewerIndex}
           />
         )}
       </AnimatePresence>

@@ -39,6 +39,10 @@ const result = await build({
       export const AnimatePresence = ({children}) => children;
       export const useReducedMotion = () => false;
       export const useIsPresent = () => true;
+      // The field is a motion value (the pull down to close thins it): a
+      // still one here, read as its colour.
+      export const useMotionValue = (value) => ({ get: () => value, set() {}, toString: () => value });
+      export const animate = () => ({ stop() {} });
     `, loader: 'js' }));
     builder.onResolve({ filter: /lib\/narratives$/ }, () => ({ path: 'labels', namespace: 'labels' }));
     builder.onLoad({ filter: /.*/, namespace: 'labels' }, () => ({ contents: `export const photoDisplayTitle = p => p.title; export const photoDescription = p => p.title; export const photoAccessibleLabel = (p,i,n) => p.title + ', ' + (i+1) + ' of ' + n;`, loader: 'js' }));

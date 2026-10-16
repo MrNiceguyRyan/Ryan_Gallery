@@ -370,6 +370,18 @@ const notesSample = process.env.NOTES_SAMPLE === '1' || undefined;
         film plays. Registered once per full load, on every page. */}
     <script is:inline set:html={reelRouterScript()} />
     <script is:inline>
+      // ── Back closes what is open (src/lib/layerHistory.ts) ──
+      // A story, the photo viewer and the places panel are history entries
+      // on their page. Every popstate is offered to that module first: an
+      // inline script runs before ClientRouter's module, so this listener
+      // comes before the router's, and a traversal between one page's own
+      // entries is taken here — the router would read it as a visit and
+      // fetch the page in again. Any other popstate goes on to the router.
+      window.addEventListener('popstate', function(e) {
+        var take = window.__rxLayerPop;
+        if (typeof take === 'function' && take(e) === true) e.stopImmediatePropagation();
+      }, true);
+
       // ── Image protection ──
       // Block right-click anywhere on a photo (img tag OR a container that
       // declares itself as wrapping a protected image via .work-photo-item /

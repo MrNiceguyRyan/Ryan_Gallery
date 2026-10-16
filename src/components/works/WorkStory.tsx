@@ -54,7 +54,11 @@ export default function WorkStory({
     } catch {
       sameSiteReferrer = false;
     }
-    if (hasClientHistory || sameSiteReferrer) window.history.back();
+    // A story's address the homepage wrote over its own entry (the overlay's
+    // history entry, src/lib/layerHistory.ts), reloaded: the homepage is the
+    // entry behind it.
+    const homeEntry = typeof window.history.state?.rxDoc === 'string';
+    if (hasClientHistory || sameSiteReferrer || homeEntry) window.history.back();
     else void navigate('/').catch(() => { navigationPendingRef.current = false; });
   };
 

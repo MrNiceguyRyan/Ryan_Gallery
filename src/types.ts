@@ -45,6 +45,11 @@ export interface Collection {
   slug: string;
   subtitle?: string;
   coverImageUrl: string;
+  /** The cover's blurred thumbnail (Sanity's LQIP, a data URL) and its
+   *  dominant colour: frame 01's box shows them while its file is on its way
+   *  (the /works pages' query only). */
+  coverLqip?: string;
+  coverColor?: string;
   location?: string;
   /** Region/cluster label (e.g. "Florida", "Arizona", "DMV"). Used by the
    *  homepage to group multi-place regions into a single region chapter/hub. */
