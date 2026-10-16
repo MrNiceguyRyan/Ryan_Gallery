@@ -93,6 +93,12 @@ export const ARRIVAL_INERT_MS = 250;
  *  has landed: its tiles are in. Reduced motion holds the entrance over the
  *  explorer until then (and the cover's print is decoded), and cuts once. */
 export const ATLAS_IDLE_EVENT = 'archive:atlas-idle';
+/** Said on window once, when the map has drawn the camera's first pose (the
+ *  place restored, or the planet): the way back starts lifting its veil on
+ *  it, not on the map's stillness — waiting for every tile left the page an
+ *  olive screen for ~1.2 s (the audit of 2026-10-15); the veil's slow lift
+ *  covers the last tiles coming in. */
+export const ATLAS_DRAWN_EVENT = 'archive:atlas-drawn';
 
 /** (x, y) the top-left of the UNROTATED box, in viewport px (like a DOMRect
  *  of the box before its turn); `rotate` in degrees, clockwise, about the

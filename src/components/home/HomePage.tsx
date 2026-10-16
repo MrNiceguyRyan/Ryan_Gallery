@@ -36,6 +36,7 @@ import { OPENING_EVENT, type OpeningDetail } from '../../lib/openingFilm';
 import { afterFilm } from '../../lib/afterFilm';
 import {
   ARRIVAL_INERT_MS,
+  ATLAS_DRAWN_EVENT,
   ATLAS_IDLE_EVENT,
   ENTRY_LANDED_EVENT,
   EXPLORE_EVENT,
@@ -114,16 +115,19 @@ const WAY_BACK_LIFT_MS = 720;
 /** …and not before this long after the page came in (the router's fall of
  *  the page left, Layout.astro's `fall`, is 0.5 s). */
 const WAY_BACK_HOLD_MS = 500;
-function holdUntilStill(then: () => void): () => void {
+/** `drawn`: the map's first drawn pose will do (ATLAS_DRAWN_EVENT), not its
+ *  stillness — for a lift slow enough to cover the last tiles coming in. */
+function holdUntilStill(then: () => void, { drawn = false } = {}): () => void {
   let over = false;
   let idle = false;
   let decoded = false;
   let raf = 0;
+  const ready = drawn ? ATLAS_DRAWN_EVENT : ATLAS_IDLE_EVENT;
   const stop = () => {
     over = true;
     window.clearTimeout(cap);
     cancelAnimationFrame(raf);
-    window.removeEventListener(ATLAS_IDLE_EVENT, onIdle);
+    window.removeEventListener(ready, onIdle);
     window.removeEventListener(ENTRY_LANDED_EVENT, onLanded);
   };
   const finish = () => {
@@ -162,7 +166,7 @@ function holdUntilStill(then: () => void): () => void {
     raf = requestAnimationFrame(look);
   }
   const cap = window.setTimeout(finish, STILL_CAP_MS);
-  window.addEventListener(ATLAS_IDLE_EVENT, onIdle);
+  window.addEventListener(ready, onIdle);
   window.addEventListener(ENTRY_LANDED_EVENT, onLanded);
   return stop;
 }
@@ -592,8 +596,8 @@ export default function HomePage({ collections }: Props) {
     const chapterControl = chapter?.querySelector<HTMLElement>('[role="button"], button') ?? null;
     // Focus comes back to what asked for the story: the rail (or a row, a
     // key) that had it; a pointer on the cover leaves nothing focused, and
-    // the chapter's own control stands in for it (its ring is bone: the
-    // view's one lime stays on the interface — review of 2026-09-29).
+    // the chapter's own control stands in for it (its ring, the keyboard's
+    // lime, shows only for a keyboard's focus).
     const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const invoker = active && active !== document.body && active.id !== 'main-content' && pageRootRef.current?.contains(active) ? active : null;
     const returnFocus = invoker ?? chapterControl;
@@ -1119,8 +1123,22 @@ export default function HomePage({ collections }: Props) {
         done = window.setTimeout(() => setWayBack(false), WAY_BACK_LIFT_MS + 80);
       }, Math.max(0, began + WAY_BACK_HOLD_MS - performance.now()));
     };
+    // With motion the veil starts lifting once the map has drawn its first
+    // pose (and the cover's print is decoded): its 720 ms dissolve covers the
+    // last tiles coming in, and the globe's canvas fades in on its own tiles.
+    // Waiting for the map to be still kept an olive screen up for ~1.2 s
+    // (the audit of 2026-10-15). Reduced motion's veil cuts: it still waits
+    // for the map to be whole (never a cut onto an empty explorer).
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (id) {
-      stop = holdUntilStill(lift);
+      stop = holdUntilStill(lift, { drawn: !still });
+    } else if (!still) {
+      const cap = window.setTimeout(lift, STILL_CAP_MS);
+      window.addEventListener(ATLAS_DRAWN_EVENT, lift);
+      stop = () => {
+        window.clearTimeout(cap);
+        window.removeEventListener(ATLAS_DRAWN_EVENT, lift);
+      };
     } else {
       const cap = window.setTimeout(lift, STILL_CAP_MS);
       settledRef.current = lift;
@@ -1649,6 +1667,16 @@ export default function HomePage({ collections }: Props) {
   }, []);
 
   const pageInert = storyActive;
+  // The archive's own line on the rail (or, on a phone, its hint): nothing in
+  // hand, the explorer the reader's.
+  const idleShown = free && !dockAt && !(wayBack && current);
+  // The phone's line: nothing in hand (and the places panel shut). The place
+  // it offers to recentre on is the one let go last; it is kept as it was
+  // while the line fades out, so a choice never rewrites the words going.
+  const hintShown = !desktopLayout && free && !current && !listOpen;
+  const hintPlaceRef = useRef<ExplorerPlace | null>(null);
+  if (!current) hintPlaceRef.current = lastPlace ? recentrePlace : null;
+  const hintPlace = hintPlaceRef.current;
   const currentCity = currentIndex >= 0 ? orderedCities.find((city) => city._id === current) ?? null : null;
   const atlasHref = currentCity?.slug
     ? `/travel?place=${encodeURIComponent(currentCity.slug)}#atlas-map`
@@ -1747,6 +1775,18 @@ export default function HomePage({ collections }: Props) {
       >
         <a
           href="#main-content"
+          onClick={(event) => {
+            // Before the pass is torn the archive's one way in is the pass's
+            // stub: the explorer below is not entered yet, and the skip took
+            // the keyboard past the stub, the next Tab landing on the hidden
+            // map's credits (the audit of 2026-10-15). The link goes to the
+            // stub instead; once torn, to the explorer.
+            if (!entranceOnRef.current) return;
+            const stub = document.querySelector<HTMLButtonElement>('.bp-tear:not(:disabled)');
+            if (!stub) return;
+            event.preventDefault();
+            stub.focus();
+          }}
           className="fixed left-4 top-4 z-[100] inline-flex min-h-11 translate-y-[-160%] items-center rounded-full bg-[#F4F4ED] px-5 font-ui text-[10px] font-bold uppercase tracking-[0.1em] text-[#171b15] transition-transform duration-200 focus:translate-y-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D2FF00]"
         >
           <T k="home.skipToArchive" />
@@ -1757,7 +1797,7 @@ export default function HomePage({ collections }: Props) {
         <nav
           aria-label={t('nav.aria')}
           data-site-nav
-          className="fixed top-0 left-0 w-full z-50 px-6 py-5 md:py-8 md:px-12 flex justify-between items-center bg-transparent"
+          className="home-nav fixed top-0 left-0 w-full z-50 px-6 py-5 md:py-8 md:px-12 flex justify-between items-center bg-transparent"
           style={{
             width: 'calc(100% - var(--story-gutter, 0px))',
             paddingTop: 'max(clamp(1.25rem, 2.1vw, 2.25rem), env(safe-area-inset-top))',
@@ -1842,7 +1882,10 @@ export default function HomePage({ collections }: Props) {
                 style={railDelay != null ? ({ '--place-delay': `${railDelay + ARRIVAL.inkMs}ms` } as CSSProperties) : undefined}
               >
                 <h2 className="sr-only font-ui"><T k="home.placesHeading" /></h2>
-                <div className="explorer-idle" data-shown={free && !dockAt ? '' : undefined} aria-hidden={!free || !!dockAt}>
+                {/* (Not while the way back brings a place in hand up: its
+                    cover is not on the map yet, and the archive's line would
+                    show under the lifting veil before the place's own.) */}
+                <div className="explorer-idle" data-shown={idleShown ? '' : undefined} aria-hidden={!idleShown}>
                   <p className="explorer-idle__kicker font-ui">
                     <span><T k="explorer.idle.kicker" /></span>
                     {archiveYearSpan && <span className="tabular-nums">{archiveYearSpan}</span>}
@@ -1915,6 +1958,25 @@ export default function HomePage({ collections }: Props) {
                 <h2 className="sr-only font-ui"><T k="home.placesHeading" /></h2>
                 {chapters}
               </div>
+              {/* The idle globe's one line of guidance, quietly over the bar
+                  (the desktop's rail says it under the archive's line): with
+                  nothing in hand a phone's globe said nothing at all — "06
+                  PLACES" and an unlabelled ⌖ (the audit of 2026-10-15). The
+                  copy is the desktop's own, PROPOSED there. */}
+              <p
+                className="explorer-hint font-ui"
+                data-shown={hintShown ? '' : undefined}
+                aria-hidden={!hintShown}
+              >
+                {hintPlace ? (
+                  <TRich
+                    k="explorer.idle.hintRecentre"
+                    slots={{ name: (lang) => (lang === 'zh' && hintPlace.nameZh) || hintPlace.name }}
+                  />
+                ) : (
+                  <T k="explorer.idle.hint" />
+                )}
+              </p>
               <ExplorerControls
                 places={places}
                 current={current}

@@ -241,6 +241,39 @@ html:not([data-lang='zh']) .site-lang__thumb {
     translate: 36px 0;
   }
 }
+/* 中 / EN are drawn narrower than the phone's 44px targets (36px; 32 under
+   380px): each target is 44 wide all the same, and nothing drawn changes
+   (the audit of 2026-10-15). 中's reaches left over the rule's gap (9px:
+   the set's 2px gaps and the rule's own margins; never onto ABOUT) and, on
+   the narrowest phones, a hair into EN's chip; EN's starts where 中's ends
+   and reaches past the set's own edge, into the page's gutter. EN's own
+   box gives the pointer to its target alone, so the two never overlap. */
+@media (max-width: 767px) {
+  .site-lang__opt::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    pointer-events: auto;
+  }
+  .site-lang__opt[lang='zh-Hans']::before {
+    left: -9px;
+    right: calc(100% - 35px);
+  }
+  .site-lang__opt[lang='en'] {
+    pointer-events: none;
+  }
+  .site-lang__opt[lang='en']::before {
+    left: calc(35px - 100%);
+    right: calc(200% - 79px);
+  }
+}
+@media (max-width: 340px) {
+  /* (The set's rule has 1px margins here: 中 keeps off ABOUT.) */
+  .site-lang__opt[lang='zh-Hans']::before {
+    left: -7px;
+  }
+}
 @media (max-width: 379px) {
   .nav-wordmark {
     font-size: 16px;
@@ -390,6 +423,20 @@ html[data-reel='flight'] nav[data-site-nav] {
 html[data-reel='landed'] nav[data-site-nav],
 html[data-reel='page'] nav[data-site-nav] {
   transition: opacity 640ms var(--ease-arrive) 480ms;
+}
+/* The homepage's nav is a band the width of the page, 110px tall from 768px
+   up: its empty stretch took the pointer from what lies under it — the top
+   half of the places panel's close on a phone in landscape (a 40 × 21
+   target; the audit of 2026-10-15). Only its own controls take the pointer
+   (the set of pills says so of itself, HomePage). */
+.home-nav {
+  pointer-events: none;
+}
+.home-nav > .nav-wordmark {
+  pointer-events: auto;
+}
+html:is([data-reel='reel'], [data-reel='flight']) .home-nav > .nav-wordmark {
+  pointer-events: none;
 }
 /* ── Ticket ink (one set for every chapter's stock) ──────────────────────
    Paper objects print on their chapter's own card (src/lib/ticketStock.ts
@@ -548,7 +595,9 @@ html[data-voyage] .route-atlas .viewfinder__scrim {
   top: 0;
   white-space: nowrap;
   font-family: var(--font-ui);
-  font-size: 10px;
+  /* 11px (owner, 2026-10-16, 看不清就加深: the 10px figures were among the
+     explorer's smallest type; AtlasSign's boxes, READOUT_CHAR_PX, follow). */
+  font-size: 11px;
   font-weight: 500;
   line-height: 1;
   letter-spacing: 0.08em;
@@ -1087,8 +1136,12 @@ main[data-story-under="true"] [data-story-source] .archive-plate__cue {
   transition:
     opacity 560ms var(--ease-arrive) var(--place-delay, var(--dur-in)),
     translate 720ms var(--ease-arrive) var(--place-delay, var(--dur-in)),
-    visibility 0s;
+    visibility 0s linear var(--place-delay, 0s);
 }
+/* (Its visibility waits for the arrival's `--place-delay` too: until the
+   ticket opens, the camera still flying, the rail is not there to be seen,
+   and so not there to be focused — a Tab landed on the invisible rail for
+   the whole flight from the open globe, the audit of 2026-10-15.) */
 .explorer-idle {
   position: absolute;
   inset: 0;
@@ -1250,7 +1303,9 @@ html[data-atlas-camera='flying'] .explorer-idle[data-shown] {
   gap: 10px;
   min-width: 0;
   padding: 0 14px 0 16px;
-  font-size: 10px;
+  /* 11px (owner, 2026-10-16, 看不清就加深): its 10px "/ 06" at half ink was
+     the bar's weakest line. */
+  font-size: 11px;
   font-weight: 500;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -1282,8 +1337,10 @@ html[data-atlas-camera='flying'] .explorer-idle[data-shown] {
   opacity: 1;
   transition: opacity var(--dur-swap) var(--ease-arrive);
 }
+/* The route's length beside the place in hand: a step under the number,
+   still ≥ 4.5:1 on the bar's ground over the brightest map (0.5 was ~3:1). */
 .explorer-bar__now[data-held] .explorer-bar__of {
-  color: rgba(244, 244, 237, 0.5);
+  color: rgba(244, 244, 237, 0.7);
 }
 /* A cell of words: every word in the one grid area, as wide as the widest;
    the one in hand seen. A change turns once: the word being left goes up
@@ -1579,6 +1636,15 @@ p.explorer-panel__tabs .explorer-panel__tab {
   color: #F4F4ED;
   background-color: rgba(244, 244, 237, 0.08);
 }
+/* Its target is 44px, the round drawn 40 (the audit of 2026-10-15). */
+.explorer-panel__close {
+  position: relative;
+}
+.explorer-panel__close::before {
+  content: '';
+  position: absolute;
+  inset: -2px;
+}
 .explorer-panel__close svg {
   width: 10px;
   height: 10px;
@@ -1793,6 +1859,18 @@ p.explorer-panel__tabs .explorer-panel__tab {
 .archive-dock--phone .archive-plate__caret {
   display: none;
 }
+/* A photograph too narrow for "View story" (a portrait cover on a landscape
+   phone's card, 78px across): the pill keeps its arrow, a 44px round of its
+   own make, and the words go (ArchiveChapter `data-narrow`) — they wrapped
+   and were cut by the photograph's edge, 9px or 11px alike. */
+.archive-dock--phone[data-narrow] .archive-plate__view {
+  width: 44px;
+  padding: 0;
+  justify-content: center;
+}
+.archive-dock--phone[data-narrow] .archive-plate__view > span {
+  display: none;
+}
 /* The phone's card carries its state's tab too, on its top edge at the left
    (the photograph's side): the boxed state only, set back to the screen's
    own size (15px caps whatever the card's scale: `--card-scale`, from
@@ -1810,19 +1888,61 @@ p.explorer-panel__tabs .explorer-panel__tab {
   height: 22px;
   font-size: 15px;
 }
+/* The phone's idle line (HomePage): nothing in hand, one quiet line over
+   the bar, centred — the desktop's hint at its own size and ink, with the
+   rail's soft ground under its letters (the map under it is photography).
+   It steps back while the camera flies, as the desktop's idle does. */
+.explorer-hint {
+  position: absolute;
+  z-index: 31;
+  left: var(--panel-left);
+  right: var(--ctl-right);
+  bottom: calc(var(--ctl-bottom) + var(--bar-h) + 12px);
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.5;
+  letter-spacing: 0.06em;
+  text-align: center;
+  text-wrap: balance;
+  color: rgba(244, 244, 237, 0.72);
+  text-shadow: 0 0 14px rgba(16, 20, 14, 0.7), 0 1px 2px rgba(16, 20, 14, 0.6);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--dur-out) var(--ease-fade), visibility 0s linear var(--dur-out);
+}
+.explorer-hint[data-shown] {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 520ms var(--ease-arrive) 320ms, visibility 0s;
+}
+html[data-atlas-camera='flying'] .explorer-hint[data-shown] {
+  opacity: 0;
+  transition: opacity var(--dur-in) var(--ease-fade);
+}
+@media (prefers-reduced-motion: reduce) {
+  .explorer-hint,
+  .explorer-hint[data-shown] {
+    transition-duration: 0s;
+    transition-delay: 0s;
+  }
+}
 /* The phone's room: the bar across the foot beside Recentre's own place
    (kept whether Recentre is in or not, so the capsule never moves); the
    panel from under the nav's band to the bar, the full width. */
 .explorer--phone {
-  --ctl-right: 12px;
+  --ctl-right: max(12px, env(safe-area-inset-right));
   --ctl-bottom: max(14px, env(safe-area-inset-bottom));
   --bar-h: 50px;
   --list-w: 100%;
-  --panel-left: 12px;
+  --panel-left: max(12px, env(safe-area-inset-left));
   --panel-top: calc(max(clamp(1.25rem, 2.1vw, 2.25rem), env(safe-area-inset-top)) + 56px);
 }
+/* (Out of the side safe areas too: a phone in landscape put Recentre and ›
+   under its notch and its rounded corner, 12px from the glass's edge — the
+   audit of 2026-10-15. Portrait has no side insets: nothing moves there.) */
 .explorer-controls--phone {
-  left: 12px;
+  left: max(12px, env(safe-area-inset-left));
   width: auto;
 }
 .explorer-controls--phone .explorer-controls__row {
@@ -1847,8 +1967,15 @@ p.explorer-panel__tabs .explorer-panel__tab {
 }
 @media (max-width: 379px) {
   .explorer-controls--phone .explorer-bar__now {
-    gap: 8px;
-    padding: 0 8px;
+    gap: 6px;
+    padding: 0 6px;
+    /* (At 11px the longest place, BRYCE CANYON, keeps its whole cell in a
+       360px screen's capsule: the cells a hair closer, never the type
+       smaller.) */
+    letter-spacing: 0.05em;
+  }
+  .explorer-controls--phone .explorer-bar__fig {
+    gap: 6px;
   }
 }
 /* The stub's seat (ArchiveChapter): the stub's own box in the ticket; it
@@ -3882,13 +4009,13 @@ p.explorer-panel__tabs .explorer-panel__tab {
   width: clamp(280px, 25vw, 440px);
   pointer-events: auto;
 }
-/* Its focus ring is bone, thin and off the type: a whole column ringed in
-   lime (focus back on the rail after a story, from the keyboard) made two
-   and three limes in one view (review of 2026-09-29). The view's lime stays
-   on the interface's pills. */
+/* Its focus ring is the keyboard's own, the house lime at 2px, off the type
+   (the audit of 2026-10-15: every other stop on the page rings lime 2px, and
+   the rail's thin bone ring, 1px at 55%, was the one a keyboard lost). Only
+   the keyboard's focus draws it; a pointer's never does. */
 .archive-rail:focus { outline: none; }
 .archive-rail:focus-visible {
-  outline: 1px solid rgba(244, 244, 237, 0.55);
+  outline: 2px solid #D2FF00;
   outline-offset: 6px;
 }
 .archive-rail::before {
@@ -4972,7 +5099,8 @@ body.walkin-in .walkin-nav { transform: translateY(0); }
   margin-bottom: 6px;
 }
 .archive-ticket-sign__label {
-  font-size: 9px;
+  /* 11px (owner, 2026-10-16): 9px was the stub's smallest word. */
+  font-size: 11px;
   line-height: 1;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -5035,8 +5163,8 @@ body.walkin-in .walkin-nav { transform: translateY(0); }
   font-family: var(--font-ui);
   /* Readable at rest (owner, 2026-09-27: it was too dark — 9px at half of
      0.7 ink, 2.8:1 on the atlas). The cue on the reading line is printed
-     whole (ArchiveChapter `plateCueOpacity`) in 0.9 bone at 10px. */
-  font-size: 10px;
+     whole (ArchiveChapter `plateCueOpacity`) in 0.9 bone at 11px (10px until 2026-10-16). */
+  font-size: 11px;
   font-weight: 500;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -5171,9 +5299,25 @@ body.walkin-in .walkin-nav { transform: translateY(0); }
   transform: scale(0.72);
   transform-origin: left bottom;
 }
+/* The map's credits are small print, but legible (Mapbox's terms): at 0.22
+   Mapbox's own white box and black letters were a grey smudge, 1.45:1 on the
+   map (the audit of 2026-10-15). Set in the house's ink instead (as /travel
+   sets them), bone on the dark ground, the whole a little over half
+   strength: about 4.5:1, and still the quietest thing on the screen. */
 .route-atlas .mapboxgl-ctrl-attrib {
-  opacity: 0.22;
+  opacity: 0.56;
   font-size: 8px;
+}
+/* (Over Mapbox's own box, the compact one too: its rules are as specific.) */
+.route-atlas .mapboxgl-ctrl.mapboxgl-ctrl-attrib {
+  background: rgba(20, 24, 17, 0.7);
+  color: rgba(244, 244, 237, 0.86);
+}
+.route-atlas .mapboxgl-ctrl-attrib a {
+  color: rgba(244, 244, 237, 0.86);
+}
+.route-atlas .mapboxgl-ctrl-attrib-button {
+  filter: invert(1);
 }
 .route-atlas--mobile .mapboxgl-ctrl-logo {
   opacity: 0.18;

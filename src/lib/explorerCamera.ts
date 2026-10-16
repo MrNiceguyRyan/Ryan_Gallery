@@ -208,9 +208,10 @@ export const SWITCH = {
   /** A switch that also has to come down from far out (the reader zoomed
    *  out towards the planet) takes this much longer for each level past the
    *  first, up to `maxMs`: the whole planet to a place (~3.5 levels) is a
-   *  2.4 s turn, not a 1.4 s dive. */
+   *  2.4 s turn, not a 1.4 s dive. Never past 2.5 s (owner, 2026-10-16,
+   *  可以加快: a place chosen from the planet is down in about 2.5 s). */
   perLevelMs: 400,
-  maxMs: 2600,
+  maxMs: 2500,
   /** A far leg (review of 2026-09-29, 有点晕): on the turn at the rest zoom
    *  the ground crossed at 1.4–1.7 viewport widths a second at 1728
    *  (Orlando → Page 2827 px/s, Page → New York 2987), and the camera took
@@ -272,6 +273,49 @@ export function planSwitch(w0: number, u1: number, dz: number, viewportW: number
   const durationMs = Math.round(Math.max(base, Math.min(Math.max(base, SWITCH.farMaxMs), needed)));
   const speeds = flightSpeeds(path, u1, durationMs, voyageEase);
   return { durationMs, curve: SWITCH.curve, ease: 'sine', screenPxPerS: speeds.screenPxPerS, lift: path.lift };
+}
+
+// ── The tip of a camera set square ──
+// The pitch is held at every zoom, so only a camera set square by something
+// else has to tip on its way to a place: the whole planet as the way back
+// opens it, with nothing in hand. Owner, 2026-09-28 (有点晕): never a tip and
+// a fall at once — the flight came down square and tipped once it was down,
+// on the house's sine at no more than 15°/s. Owner, 2026-10-16 (可以加快): from
+// that planet a place took 4.8 s to its cover at 1440 (a 2.3 s fall, then a
+// 2.5 s tip of 24°). Where the tip after the fall would take the whole move
+// past `landMs`, the tip comes with the fall instead — the flight on the
+// house's sine (from rest, no take-off in one frame), the pitch on its own
+// clock, peaking under the entry's own tip (its descent tips over its last
+// 80% at up to 21°/s: scripts/explorer.test.mjs) — and the move is down in
+// the fall's own time.
+export const TIP = {
+  /** The tip after a fall, at its steepest (°/s). */
+  apartDegPerS: 15,
+  /** A tip carried by the fall, at its steepest (°/s): under the entry's. */
+  carriedDegPerS: 20,
+  minMs: 500,
+  /** The longest a move from the planet may take to be down and tipped,
+   *  ms, before its tip is carried by the fall. */
+  landMs: 2500,
+} as const;
+
+export interface TipPlan {
+  /** The flight's duration (a carried tip may need it a little longer). */
+  durationMs: number;
+  /** The tip played once the flight is down, ms (0: none, or carried). */
+  tipMs: number;
+  /** The tip comes with the fall: the flight on the house's sine. */
+  carried: boolean;
+}
+
+/** A flight of `flightMs` that has to tip `tipDeg` degrees (pitch or
+ *  bearing, the larger) to its rest pose. */
+export function planTip(flightMs: number, tipDeg: number): TipPlan {
+  if (!(tipDeg > 0.5)) return { durationMs: flightMs, tipMs: 0, carried: false };
+  const apart = Math.max(TIP.minMs, Math.round(((tipDeg * Math.PI) / 2 / TIP.apartDegPerS) * 1000));
+  if (flightMs + apart <= TIP.landMs) return { durationMs: flightMs, tipMs: apart, carried: false };
+  const carried = Math.round(((tipDeg * Math.PI) / 2 / TIP.carriedDegPerS) * 1000);
+  return { durationMs: Math.max(flightMs, carried), tipMs: 0, carried: true };
 }
 
 /** How far a switch climbs above its start, levels: the van Wijk path Mapbox
@@ -526,4 +570,19 @@ export function entryFrame(input: EntryFrameInput, y: number) {
     focal: { x: at.x - off.x - cx * scale, y: at.y - off.y - cy * scale },
     placeAt: at,
   };
+}
+
+/**
+ * A phone's toolbar shown or hidden: the screen's height alone changes, by
+ * `change` px (positive: taller). The camera is kept — the map's ground stays
+ * where it was on the screen, the top of the canvas fixed — so the padding
+ * takes the change up: Mapbox keeps its centre on the padded box's middle,
+ * (height + top − bottom) / 2 down the canvas, and that must not move. Signed
+ * (a shrink with little bottom padding moves the rest onto the top), never
+ * negative. (The audit of 2026-10-15: a toolbar going left an 86 px band of
+ * nothing drawn at the foot of the map, 664 → 750.)
+ */
+export function heldPadding(pad: { top: number; bottom: number }, change: number) {
+  const across = pad.top - pad.bottom - change;
+  return { top: Math.max(0, across), bottom: Math.max(0, -across) };
 }

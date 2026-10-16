@@ -12,6 +12,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { build } from 'esbuild';
 import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
 
 const bundle = async (entry) => {
   const bundled = await build({
@@ -23,7 +24,9 @@ const bundle = async (entry) => {
   });
   return import(`data:text/javascript;base64,${Buffer.from(bundled.outputFiles[0].text).toString('base64')}`);
 };
+const source = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const drift = await bundle('../src/lib/explorerDrift.ts');
+const camera = await bundle('../src/lib/explorerCamera.ts');
 const explorer = await bundle('../src/lib/explorer.ts');
 const dock = await bundle('../src/lib/coverDock.ts');
 const { DRIFT, arcDeg, limbDeg, overLimb, shareIn, mapView, plateAt, holds, drifted, offerOf, offerRing, recentreTarget, recentreShown, phoneView } = drift;
@@ -181,4 +184,43 @@ test('the Recentre control: only in the reader\'s map, never in a flight of ours
   assert.equal(recentreShown({ ...base, drifted: true, flying: true }), false);
   assert.equal(recentreShown({ ...base, current: null, free: false }), false, 'not before the explorer is entered');
   assert.equal(recentreShown({ ...base, current: null, places: 0 }), false);
+});
+
+// The audit of 2026-10-15 (wf50 E): a phone turned with a place in hand let
+// it go within 150 ms (the canvas's resize read as a drag away: a landscape
+// phone has a 40 px band above its card), a window made larger left Miami's
+// cover cut off by the screen's left edge (1440 → 1920: the camera not set
+// again on the new layout), and a toolbar going left 86 px of map undrawn.
+test('a new size: no drift read, the place in hand set again on the new layout as a fresh load sets it', () => {
+  const atlas = source('src/components/home/RouteAtlas.tsx');
+  // No move is read as the reader's until the camera has set the place on
+  // the new layout, and for RELAYOUT_MS after the last resize.
+  assert.match(atlas, /const readDrift = \(\) => \{\s+if \(!freeRef\.current \|\| flying\) return;[\s\S]{0,700}?if \(reframeRef\.current\.pending \|\| performance\.now\(\) - relayoutAtRef\.current < RELAYOUT_MS\) return;/);
+  // Every size change is a relayout (the phone's height-only ones too)…
+  assert.match(atlas, /if \(!widthChanged && Math\.abs\(nextHeight - viewportHeightRef\.current\) < 1\) return;[\s\S]{0,400}?relayoutAtRef\.current = performance\.now\(\);/);
+  // …a new layout sets the place again — a cut onto its rest, never a
+  // flight, and not when a move cut into by the resize is resumed instead…
+  assert.match(atlas, /const reframe = relayout\.pending \|\| performance\.now\(\) - relayout\.at < RELAYOUT_MS;\s+relayout\.pending = false;/);
+  assert.match(atlas, /if \(reframe && !resumed && index >= 0\) \{\s+map\.stop\(\);\s+map\.jumpTo\(restPose\(index\)\);/);
+  // …and once more, whole, when the window has stopped changing.
+  assert.match(atlas, /settle = window\.setTimeout\(\(\) => \{\s+relayoutAtRef\.current = performance\.now\(\);\s+reframeRef\.current = \{ pending: true, at: performance\.now\(\) \};\s+mapRef\.current\?\.resize\(\);\s+setLayoutRevision\(\(current\) => current \+ 1\);\s+\}, RESIZE_SETTLE_MS\);/);
+  // A phone's toolbar: the canvas follows the height, the camera is kept
+  // (never in a flight: a padding set would stop it).
+  assert.match(atlas, /if \(mobile && !widthChanged\) \{\s+if \(!heightFrame\) heightFrame = requestAnimationFrame\(followHeight\);\s+return;\s+\}/);
+  assert.match(atlas, /map\.resize\(\);\s+const change = map\.getCanvas\(\)\.clientHeight - before;\s+if \(!change \|\| map\.isMoving\(\)\) return;/);
+});
+
+test('a toolbar shown or hidden: the padding keeps the ground where it was', () => {
+  const { heldPadding } = camera;
+  const middle = (h, pad) => (h + pad.top - pad.bottom) / 2;
+  for (const [h, pad, change] of [
+    [664, { top: 0, bottom: 312 }, 86],
+    [750, { top: 0, bottom: 398 }, -86],
+    [664, { top: 0, bottom: 40 }, -86],
+    [390, { top: 20, bottom: 0 }, 60],
+  ]) {
+    const next = heldPadding(pad, change);
+    assert.ok(next.top >= 0 && next.bottom >= 0, JSON.stringify(next));
+    assert.equal(middle(h + change, next), middle(h, pad), `${h} ${JSON.stringify(pad)} ${change}`);
+  }
 });
