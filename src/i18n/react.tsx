@@ -14,21 +14,56 @@
 //                                       the reader's language right after, and
 //                                       again on every toggle.
 //   const lang = useLang();             the same, as 'en' | 'zh'
+//   <ZhScope>…</ZhScope>                a story (see below)
+//
+// Only the story speaks Chinese. Owner, 2026-10-16: 「中文翻译太奇怪了，只翻译
+// 杂志内部的文字吧」 — 中 means "read the stories in Chinese"; the nav, the
+// opening film, the entrance, the explorer, the maps and the other pages stay
+// English. So the visible switch is scoped in CSS to a story container marked
+// data-zh-scope (global.css), and the hooks here answer 'en' except inside a
+// <ZhScope> provider (MagazineLayout, its lightbox). Only the 中/EN control
+// itself reads the reader's setting directly (useReaderLang).
 //
 // Rule of thumb: a word the reader SEES is <T>/<Bi>; a word only a screen
 // reader or a script reads is t(). Never branch markup structure on useLang()
 // (the first client render is English by contract); branch text only.
 
-import { Fragment, useCallback, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, Fragment, useCallback, useContext, useSyncExternalStore, type ReactNode } from 'react';
 import { tr, pick, type Key, type Vars } from './dict.ts';
 import { getLang, subscribeLang, type Lang } from './lang.ts';
 
 const serverLang = (): Lang => 'en';
 
-/** The reader's language: 'en' on the server and while hydrating (so the
- *  hydrated tree is the server's), then the stored one. */
-export function useLang(): Lang {
+/** The reader's setting: 'en' on the server and while hydrating (so the
+ *  hydrated tree is the server's), then the stored one. Only the 中/EN
+ *  control reads it; everything else asks useLang(). */
+export function useReaderLang(): Lang {
   return useSyncExternalStore(subscribeLang, getLang, serverLang);
+}
+
+const ZhScopeContext = createContext(false);
+
+/** A story: inside it, useLang/useT/usePick follow the reader's setting.
+ *  (Its DOM root also carries zhScopeAttrs, so CSS shows its Chinese.) */
+export function ZhScope({ children }: { children: ReactNode }) {
+  return <ZhScopeContext.Provider value={true}>{children}</ZhScopeContext.Provider>;
+}
+
+/** The attributes of a story's DOM root, to spread on it inside <ZhScope>
+ *  (none outside one): data-zh-scope, the CSS scope of the Chinese, and
+ *  lang, so a screen reader and the Chinese type rules know its language. A
+ *  portalled part of a story (its lightbox) carries them too. */
+export function useZhScopeAttrs(): { 'data-zh-scope'?: ''; lang?: string } {
+  const lang = useLang();
+  if (!useContext(ZhScopeContext)) return {};
+  return { 'data-zh-scope': '', lang: lang === 'zh' ? 'zh-Hans' : undefined };
+}
+
+/** The language a string here is in: the reader's inside a story
+ *  (<ZhScope>), English everywhere else. */
+export function useLang(): Lang {
+  const reader = useReaderLang();
+  return useContext(ZhScopeContext) ? reader : 'en';
 }
 
 /** t(key, vars) in the reader's language (see useLang for when). */

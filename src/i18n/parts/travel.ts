@@ -2,8 +2,9 @@
 // masthead, the entry cover, the map (its marks, clusters, status pill,
 // loading and error states, the phone sheet), the index rail and a chapter's
 // ticket. Every key is under `travel.`. Place names are content (Sanity's
-// …Zh twins, src/i18n/content.ts), not keys; the map's own basemap labels
-// follow the toggle through src/lib/mapLanguage.ts.
+// …Zh twins, src/i18n/content.ts), not keys. Only a story follows 中 (owner,
+// 2026-10-16): this page, and the map's own basemap labels, read in English
+// in either setting.
 
 export const en = {
   // ── <head> ──

@@ -914,11 +914,8 @@ test('中: the cover in Chinese keeps every landing slot, breaks like Chinese, a
   assert.doesNotMatch(motion, /querySelector<HTMLElement>\(`\[data-pass-(from|land)/);
 });
 
-test('中: his name keeps the display tracking in the Chinese cover (the landing moves the same word; the title gives way)', () => {
+test('中: the entrance is English in either setting (only a story follows 中, owner 2026-10-16), so no Chinese rule restyles it', () => {
   const css = source('src/styles/entrance.css');
-  const xl = /\.ec-xl,\s*\.ec-xl-quiet \{[^}]*letter-spacing: (-?[\d.]+em);/.exec(css);
-  assert.ok(xl, 'the display tracking');
-  const name = /\.ec-xl \[data-l='zh'\] :is\(\[data-open-land='ryan'\], \[data-open-land='xu'\]\) \{\s*letter-spacing: (-?[\d.]+em);/.exec(css);
-  assert.ok(name, 'the name rule in 中');
-  assert.equal(name[1], xl[1]);
+  assert.ok(/\.ec-xl,\s*\.ec-xl-quiet \{[^}]*letter-spacing: (-?[\d.]+em);/.test(css), 'the display tracking');
+  assert.doesNotMatch(css, /\[data-l='zh'\]|data-lang|:lang\(zh\)/);
 });

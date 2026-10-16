@@ -9,7 +9,7 @@ import {
   pullQuote,
   storyDek,
 } from '../../lib/narratives';
-import { Bi, T, useLang, useT } from '../../i18n/react';
+import { Bi, T, useLang, useT, useZhScopeAttrs, ZhScope } from '../../i18n/react';
 import { tr, type Key } from '../../i18n/dict';
 import { paragraphsOf } from '../../i18n/content';
 import { useHoverCapable } from '../../lib/useHoverCapable';
@@ -2333,7 +2333,18 @@ function LightboxShell({
 /* ══════════════════════════════════════════════════════════
  *  MagazineLayout — dark-theme collection detail overlay
  * ══════════════════════════════════════════════════════════ */
-export default function MagazineLayout({
+/** The story is the one place 中 is read in Chinese (owner, 2026-10-16:
+ *  「只翻译杂志内部的文字吧」): everything it renders, its lightbox included,
+ *  is inside <ZhScope> (src/i18n/react.tsx). */
+export default function MagazineLayout(props: MagazineLayoutProps) {
+  return (
+    <ZhScope>
+      <MagazineStory {...props} />
+    </ZhScope>
+  );
+}
+
+function MagazineStory({
   collection,
   allCollections,
   onSelectCollection,
@@ -2682,6 +2693,7 @@ export default function MagazineLayout({
   const datelineZh = [(region ? collection.regionZh : collection.locationZh) || region || location, collection.year ? String(collection.year) : ''].filter(Boolean).join('，');
   const t = useT();
   const lang = useLang();
+  const scopeAttrs = useZhScopeAttrs();
   const nameIn = lang === 'zh' && collection.nameZh ? collection.nameZh : collection.name;
   // The story's number is its ticket's: the homepage's chapter order, not the
   // data's (chapterOrdinal). A chapter the issue does not carry falls back to
@@ -3404,6 +3416,7 @@ export default function MagazineLayout({
           backdrop within a second, so the blur cost never reads.) */}
       <StoryShell
         ref={dialogRef}
+        {...scopeAttrs}
         id={standalone ? mainId : undefined}
         tabIndex={-1}
         // A standalone /works page is server-rendered, and framer writes

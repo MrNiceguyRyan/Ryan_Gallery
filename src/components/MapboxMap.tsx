@@ -18,7 +18,6 @@ import type { TravelFlight } from './travel/TravelIndex';
 import TravelTicket, { TwinT, warmPlate } from './travel/TravelTicket';
 import { Bi, T, useLang, useT } from '../i18n/react';
 import { pick, tr, type Key } from '../i18n/dict';
-import { bindMapLanguage } from '../lib/mapLanguage';
 
 // ─── The map ───
 // /travel's map is the original atlas (owner, 2026-09-27: 只需要中间的地图这样
@@ -419,9 +418,8 @@ function MapboxMapInner({ chapters, mapboxToken }: { chapters: TravelChapter[]; 
   // language; everything visible is both languages in the markup.
   const t = useT();
   const lang = useLang();
-  // The basemap's own labels follow the toggle (src/lib/mapLanguage.ts);
-  // bound once the style has loaded, unbound with the map.
-  const mapLanguageUnbindRef = useRef<(() => void) | null>(null);
+  // The basemap's own labels are English in either setting: only a story
+  // follows 中 (owner, 2026-10-16: 「只翻译杂志内部的文字吧」).
 
   const [mobileLayout, setMobileLayout] = useState(false);
   const [viewState, setViewState] = useState(FINAL_VIEW);
@@ -512,8 +510,6 @@ function MapboxMapInner({ chapters, mapboxToken }: { chapters: TravelChapter[]; 
   useEffect(() => () => {
     if (clusterZoomFrameRef.current) window.cancelAnimationFrame(clusterZoomFrameRef.current);
     delete document.documentElement.dataset.atlasReady;
-    mapLanguageUnbindRef.current?.();
-    mapLanguageUnbindRef.current = null;
   }, []);
 
   // The arrival ring plays once; it is taken away after it has gone, so a
@@ -1032,15 +1028,6 @@ function MapboxMapInner({ chapters, mapboxToken }: { chapters: TravelChapter[]; 
       if (window.matchMedia('(pointer: coarse)').matches) map.touchZoomRotate.disableRotation();
       gradeAtlasBasemap(map);
       silenceArchivePlaceLabels(map, archiveNames);
-      // The basemap's place names in the reader's language, after the
-      // grade and the silencing above (those set paint, visibility and
-      // filters; this rewrites only text-field), and again on every toggle.
-      // The style is never swapped here (mapStyle is a constant); a reload
-      // would come back through mapLanguage's own style.load listener.
-      // (Cast: mapbox-gl types getLayoutProperty's name as a layout key,
-      // which mapLanguage's structural MapLike does not admit.)
-      mapLanguageUnbindRef.current?.();
-      mapLanguageUnbindRef.current = bindMapLanguage(map);
       map.on('moveend', (event: any) => moveEndRef.current(event));
       // A hand on the map takes the camera: the flight it stopped lands nowhere.
       map.on('dragstart', () => { flightSlugRef.current = null; });

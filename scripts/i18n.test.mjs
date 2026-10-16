@@ -6,7 +6,11 @@
 // shows one language; the nav's language control as the server sends it (a
 // radiogroup, both languages in the markup, English checked until hydration);
 // his content in Chinese (Sanity first, our drafts only while their English
-// is the page's, English last); the map's labels; the Studio's …Zh fields.
+// is the page's, English last); the Studio's …Zh fields. And the owner's
+// scope (2026-10-16, 「中文翻译太奇怪了，只翻译杂志内部的文字吧」): only a story
+// ([data-zh-scope], <ZhScope>) follows 中 — the nav, the homepage's film,
+// entrance and explorer, the maps' labels, the other pages and the title
+// stay English.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -34,7 +38,6 @@ const { zh } = await bundle('../src/i18n/zh.ts');
 const D = await bundle('../src/i18n/dict.ts');
 const R = await bundle('../src/i18n/runtime.ts');
 const C = await bundle('../src/i18n/content.ts');
-const M = await bundle('../src/lib/mapLanguage.ts');
 const N = await bundle('../src/lib/narratives.tsx', { jsx: 'automatic', external: ['react', 'react/jsx-runtime'] });
 
 const placeholders = (text) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
@@ -98,7 +101,8 @@ function page({ stored, storageThrows = false } = {}) {
     <meta name="description" content="Photographic archive." data-zh="摄影档案。">
     <script>${R.langHeadScript()}</script>
   </head><body><nav data-i18n-attrs='${JSON.stringify({ 'aria-label': { en: 'Primary navigation', zh: '主导航' } })}' aria-label="Primary navigation"></nav>
-  <p><span data-l="en">Map</span><span data-l="zh" lang="zh-Hans">地图</span></p></body></html>`;
+  <p><span data-l="en">Map</span><span data-l="zh" lang="zh-Hans">地图</span></p>
+  <article data-zh-scope><button data-i18n-attrs='${JSON.stringify({ 'aria-label': { en: 'Close story', zh: '关闭故事' } })}' aria-label="Close story"></button></article></body></html>`;
   return new JSDOM(html, {
     url: 'https://ryanxugallery.com/about/',
     runScripts: 'dangerously',
@@ -120,31 +124,36 @@ test('the head script: nothing stored is English, as the server sent it', () => 
   assert.equal(window.document.title, 'About | Ryan');
 });
 
-test('the head script: a stored 中 is on <html>, the title and the description before the body', () => {
+test('the head script: a stored 中 is on <html> as data-lang; html[lang], the title and the description stay English', () => {
   const { window } = page({ stored: 'zh' });
   const doc = window.document;
-  assert.equal(doc.documentElement.getAttribute('lang'), 'zh-Hans');
   assert.equal(doc.documentElement.getAttribute('data-lang'), 'zh');
-  assert.equal(doc.title, '关于 | Ryan');
-  assert.equal(doc.querySelector('meta[name=description]').getAttribute('content'), '摄影档案。');
-  // Static attributes are set once the document is parsed.
+  assert.equal(doc.documentElement.getAttribute('lang'), 'en');
+  assert.equal(doc.title, 'About | Ryan');
+  assert.equal(doc.querySelector('meta[name=description]').getAttribute('content'), 'Photographic archive.');
+  // Static attributes are set once the document is parsed: English outside
+  // a story, the reader's language inside one.
   doc.dispatchEvent(new window.Event('DOMContentLoaded'));
-  assert.equal(doc.querySelector('nav').getAttribute('aria-label'), '主导航');
+  assert.equal(doc.querySelector('nav').getAttribute('aria-label'), 'Primary navigation');
+  assert.equal(doc.querySelector('article button').getAttribute('aria-label'), '关闭故事');
 });
 
 test('the head script: a toggle goes through window.__rxLang, stores, swaps back and tells the islands', () => {
   const { window } = page({ stored: 'zh' });
   const doc = window.document;
+  doc.dispatchEvent(new window.Event('DOMContentLoaded'));
   const heard = [];
   window.addEventListener(R.LANG_EVENT, (event) => heard.push(event.detail.lang));
   assert.equal(window.__rxLang.get(), 'zh');
   window.__rxLang.set('en');
   assert.equal(window.localStorage.getItem(R.LANG_KEY), 'en');
+  assert.equal(doc.documentElement.getAttribute('data-lang'), 'en');
   assert.equal(doc.documentElement.getAttribute('lang'), 'en');
-  assert.equal(doc.title, 'About | Ryan', 'the English title comes back from data-en');
-  assert.equal(doc.querySelector('meta[name=description]').getAttribute('content'), 'Photographic archive.');
-  assert.equal(doc.querySelector('nav').getAttribute('aria-label'), 'Primary navigation');
+  assert.equal(doc.title, 'About | Ryan');
+  assert.equal(doc.querySelector('article button').getAttribute('aria-label'), 'Close story');
   window.__rxLang.set('zh');
+  assert.equal(doc.title, 'About | Ryan', 'the title never switches');
+  assert.equal(doc.querySelector('nav').getAttribute('aria-label'), 'Primary navigation');
   assert.deepEqual(heard, ['en', 'zh']);
   // Anything else stored is English.
   assert.equal(R.langOfValue('fr'), 'en');
@@ -160,15 +169,15 @@ test('the head script: storage denied is English, and a toggle still switches th
 test('the head script: an in-site arrival is marked on the incoming document before the swap', () => {
   const { window } = page({ stored: 'zh' });
   const incoming = new window.DOMParser().parseFromString(
-    '<!doctype html><html lang="en"><head><title data-zh="地图 | Ryan">Map | Ryan</title></head><body></body></html>',
+    '<!doctype html><html lang="en"><head><title>Map | Ryan</title></head><body></body></html>',
     'text/html',
   );
   const event = new window.Event('astro:before-swap');
   event.newDocument = incoming;
   window.document.dispatchEvent(event);
   assert.equal(incoming.documentElement.getAttribute('data-lang'), 'zh');
-  assert.equal(incoming.documentElement.getAttribute('lang'), 'zh-Hans');
-  assert.equal(incoming.title, '地图 | Ryan');
+  assert.equal(incoming.documentElement.getAttribute('lang'), 'en');
+  assert.equal(incoming.title, 'Map | Ryan');
 });
 
 test('the head script: another tab\'s toggle arrives silently', () => {
@@ -184,18 +193,22 @@ test('the head script: another tab\'s toggle arrives silently', () => {
   assert.deepEqual(heard.map((detail) => [detail.lang, detail.quiet]), [['zh', true]]);
 });
 
-test('Layout ships the script after the title and the description, before the body', () => {
+test('Layout ships the script after the title and the description, before the body; both are English only', () => {
   const layout = source('src/layouts/Layout.astro');
-  const title = layout.indexOf('<title data-zh=');
+  assert.doesNotMatch(layout, /data-zh=|titleZh|descriptionZh/);
+  assert.doesNotMatch(source('src/i18n/runtime.ts'), /querySelector\('title'\)|meta\[data-zh\]/);
+  const title = layout.indexOf('<title>{title}</title>');
   const description = layout.indexOf('<meta name="description"');
   const script = layout.indexOf('set:html={langHeadScript()}');
   const body = layout.indexOf('<body');
   assert.ok(title > 0 && description > title && script > description && body > script);
 });
 
-test('CSS shows one language, and Chinese is never italic or tracked negative', () => {
+test('CSS shows one language, Chinese only inside a story, and Chinese is never italic or tracked negative', () => {
   const css = source('src/styles/global.css').replace(/\/\*[\s\S]*?\*\//g, '');
-  assert.match(css, /html\[data-lang='zh'\] \[data-l='en'\],\s*html:not\(\[data-lang='zh'\]\) \[data-l='zh'\] \{\s*display: none !important;/);
+  assert.match(css, /html:not\(\[data-lang='zh'\]\) \[data-l='zh'\],\s*\[data-l='zh'\]:not\(\[data-zh-scope\] \*\) \{\s*display: none !important;/);
+  assert.match(css, /html\[data-lang='zh'\] \[data-zh-scope\] \[data-l='en'\] \{\s*display: none !important;/);
+  assert.doesNotMatch(css, /html\[data-lang='zh'\] \[data-l='en'\]/, 'no unscoped English hiding');
   const zhRule = css.match(/\n\[data-l='zh'\] \{([^}]*)\}/)[1];
   assert.match(zhRule, /font-style: normal/);
   assert.match(zhRule, /font-size: max\(1em, var\(--zh-min/);
@@ -289,30 +302,12 @@ test('the About prose: his bio in paragraphs in both languages; a rewrite of his
   assert.deepEqual(C.siteText({ bio: 'One.', bioZh: '一。' }).bio.zh, ['一。']);
 });
 
-test('map labels: every name read goes Chinese first; a road number does not; English comes back', () => {
-  const field = ['coalesce', ['get', 'name_en'], ['get', 'name']];
-  assert.deepEqual(M.localiseTextField(field), [
-    'coalesce',
-    ['coalesce', ['get', 'name_zh-Hans'], ['get', 'name_zh'], ['get', 'name_en']],
-    ['coalesce', ['get', 'name_zh-Hans'], ['get', 'name_zh'], ['get', 'name']],
-  ]);
-  assert.equal(M.readsName(['get', 'ref']), false);
-  const layers = [
-    { id: 'settlement-major-label', type: 'symbol', layout: { 'text-field': field } },
-    { id: 'road-number-shield', type: 'symbol', layout: { 'text-field': ['get', 'ref'] } },
-    { id: 'water', type: 'fill', layout: {} },
-  ];
-  const set = new Map();
-  const map = {
-    getStyle: () => ({ layers }),
-    getLayoutProperty: (id) => set.get(id) ?? layers.find((layer) => layer.id === id).layout['text-field'],
-    setLayoutProperty: (id, name, value) => set.set(id, value),
-  };
-  M.applyMapLanguage(map, 'zh');
-  assert.deepEqual(set.get('settlement-major-label'), M.localiseTextField(field));
-  assert.equal(set.has('road-number-shield'), false);
-  M.applyMapLanguage(map, 'en');
-  assert.deepEqual(set.get('settlement-major-label'), field);
+test('map labels are no longer bound: both maps stay English in 中', () => {
+  assert.throws(() => source('src/lib/mapLanguage.ts'), /ENOENT/);
+  for (const file of ['src/components/home/RouteAtlas.tsx', 'src/components/MapboxMap.tsx']) {
+    const text = source(file);
+    assert.doesNotMatch(text, /mapLanguage|bindMapLanguage|name_zh/, file);
+  }
 });
 
 test('the Studio carries each Chinese field right under its English twin', async () => {
@@ -351,17 +346,13 @@ test('every page asks Sanity for the Chinese twins it prints', () => {
   }
 });
 
-test('the homepage in 中: hooks found on the shown copy, map labels bound, no English left in its islands', () => {
+test('the homepage: hooks found on the shown copy, no English literal left in its islands (their t() is English outside a story)', () => {
   const film = source('src/components/home/OpeningFilm.tsx');
   // The landing's targets are printed in both languages: a bare first match
   // is the hidden English in 中, and its flight would silently drop.
   assert.match(film, /const dst = shownMatch\(document, LANDING_TARGETS\[word\]\.to\);/);
   assert.match(film, /const coverName = shownMatch\(document, LANDING_TARGETS\.ryan\.to\);/);
   assert.doesNotMatch(film, /document\.querySelector<HTMLElement>\(LANDING_TARGETS/);
-  // The homepage map's own labels follow the toggle; unbound with the atlas.
-  const atlas = source('src/components/home/RouteAtlas.tsx');
-  assert.match(atlas, /unbindMapLanguageRef\.current = bindMapLanguage\(map\);/);
-  assert.match(atlas, /unbindMapLanguageRef\.current\?\.\(\);/);
   // Route shields and the sign stay English: the English name/region stay the keys.
   const chapter = source('src/components/home/ArchiveChapter.tsx');
   assert.match(chapter, /<FlapWord text=\{collection\.name\.trim\(\)\} role="name" \/>/);
@@ -392,4 +383,85 @@ test('the viewfinder in 中: a Han character counts as two in the readouts\' wid
   const sign = source('src/components/home/AtlasSign.tsx');
   assert.match(sign, /n \+= HAN_CHAR\.test\(ch\) \? 2 : 1;/);
   assert.match(sign, /const key = `leg:\$\{from\.id\}>\$\{to\.id\}:\$\{lang\}`;/);
+});
+
+test('中 shows only inside a story: the shipped rules, applied to a page with a story and without', () => {
+  const css = source('src/styles/global.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  // The two display rules exactly as shipped.
+  const rules = [...css.matchAll(/[^{}]*\{\s*display: none !important;\s*\}/g)]
+    .map((m) => m[0].trim())
+    .filter((rule) => /data-zh-scope/.test(rule));
+  assert.equal(rules.length, 2, rules.join('\n---\n'));
+  const shown = (lang) => {
+    const { window } = new JSDOM(`<!doctype html><html data-lang="${lang}"><head><style>${rules.join('\n')}</style></head><body>
+      <nav><span id="nav-en" data-l="en">Map</span><span id="nav-zh" data-l="zh">地图</span></nav>
+      <div data-zh-scope><p><span id="story-en" data-l="en">Next story</span><span id="story-zh" data-l="zh">下一篇</span></p></div>
+    </body></html>`);
+    const visible = (id) => window.getComputedStyle(window.document.getElementById(id)).display !== 'none';
+    return ['nav-en', 'nav-zh', 'story-en', 'story-zh'].filter(visible);
+  };
+  assert.deepEqual(shown('en'), ['nav-en', 'story-en']);
+  assert.deepEqual(shown('zh'), ['nav-en', 'story-zh']);
+});
+
+test('the Chinese type rules restyle a story only, never the English UI', () => {
+  const css = ['src/styles/global.css', 'src/styles/entrance.css', 'src/styles/opening.css']
+    .map((file) => source(file).replace(/\/\*[\s\S]*?\*\//g, ''))
+    .join('\n');
+  for (const [, selector] of css.matchAll(/([^{}]*html\[data-lang='zh'\][^{}]*)\{/g)) {
+    for (const part of selector.split(',').map((piece) => piece.trim()).filter((piece) => piece.includes("html[data-lang='zh']"))) {
+      // The 中/EN control's own state is the one rule outside a story.
+      if (/\.site-lang__opt/.test(part)) continue;
+      assert.match(part, /\[data-zh-scope\]/, `scoped to a story: ${part}`);
+    }
+  }
+});
+
+test('the hooks: English outside a story, the reader\'s language inside <ZhScope>; the story roots carry the scope', async () => {
+  const dom = new JSDOM('<!doctype html><html data-lang="zh"><body><div id="root"></div></body></html>', { url: 'https://ryanxugallery.com/' });
+  const keep = { window: globalThis.window, document: globalThis.document, IS_REACT_ACT_ENVIRONMENT: globalThis.IS_REACT_ACT_ENVIRONMENT };
+  globalThis.window = dom.window;
+  globalThis.document = dom.window.document;
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  try {
+    const require = createRequire(import.meta.url);
+    const result = await build({
+      entryPoints: [fileURLToPath(new URL('../src/i18n/react.tsx', import.meta.url))],
+      bundle: true, write: false, platform: 'node', format: 'cjs', jsx: 'automatic',
+      external: ['react', 'react/jsx-runtime', 'react-dom'],
+    });
+    const compiled = new Module(fileURLToPath(new URL('./i18n-react-under-test.cjs', import.meta.url)));
+    compiled.filename = fileURLToPath(new URL('./i18n-react-under-test.cjs', import.meta.url));
+    compiled.paths = Module._nodeModulePaths(fileURLToPath(new URL('..', import.meta.url)));
+    compiled._compile(result.outputFiles[0].text, compiled.filename);
+    const { useLang, useT, usePick, useReaderLang, useZhScopeAttrs, ZhScope } = compiled.exports;
+    const React = require('react');
+    const { createRoot } = require('react-dom/client');
+    const seen = {};
+    const Probe = ({ name }) => {
+      const t = useT();
+      const pick = usePick();
+      seen[name] = { lang: useLang(), reader: useReaderLang(), t: t('nav.map'), pick: pick('Miami', '迈阿密'), attrs: useZhScopeAttrs() };
+      return null;
+    };
+    const root = createRoot(dom.window.document.getElementById('root'));
+    await React.act(async () => {
+      root.render(React.createElement(React.Fragment, null,
+        React.createElement(Probe, { name: 'outside' }),
+        React.createElement(ZhScope, null, React.createElement(Probe, { name: 'story' }))));
+    });
+    assert.deepEqual(seen.outside, { lang: 'en', reader: 'zh', t: 'Map', pick: 'Miami', attrs: {} });
+    assert.deepEqual(seen.story, { lang: 'zh', reader: 'zh', t: '地图', pick: '迈阿密', attrs: { 'data-zh-scope': '', lang: 'zh-Hans' } });
+    await React.act(async () => root.unmount());
+  } finally {
+    Object.assign(globalThis, keep);
+  }
+  // The story (overlay and /works, both MagazineLayout) and its lightbox.
+  const story = source('src/components/home/MagazineLayout.tsx');
+  assert.match(story, /<ZhScope>\s*<MagazineStory \{\.\.\.props\} \/>\s*<\/ZhScope>/);
+  assert.match(story, /<StoryShell\s+ref=\{dialogRef\}\s+\{\.\.\.scopeAttrs\}/);
+  assert.match(source('src/components/shared/Lightbox.tsx'), /<motion\.div\s+ref=\{dialogRef\}\s+\{\.\.\.scopeAttrs\}/);
+  assert.match(source('src/components/works/WorkStory.tsx'), /<MagazineLayout/);
+  // The 中/EN control reads the reader's setting itself.
+  assert.match(source('src/components/Nav.tsx'), /const lang = useReaderLang\(\);/);
 });

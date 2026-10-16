@@ -1,8 +1,8 @@
 import { useEffect, useRef, type KeyboardEvent, type MouseEvent } from 'react';
 import { NOTES_LIVE } from '../lib/notesNav';
-import { T, useLang, useT } from '../i18n/react';
+import { T, useReaderLang, useT } from '../i18n/react';
 import { setLang } from '../i18n/lang';
-import type { Key } from '../i18n/dict';
+import { tr, type Key } from '../i18n/dict';
 import type { Lang } from '../i18n/runtime';
 
 interface Props {
@@ -56,11 +56,12 @@ const LANGS: Array<{ lang: Lang; key: Key; name: Key; html: string }> = [
 
 /** 中 / EN: a radiogroup of two. Its visible state is CSS off html[data-lang]
  *  (correct from the first paint, before this island has hydrated); its
- *  aria-checked follows useLang() from hydration on. Arrow keys move and
+ *  aria-checked follows the reader's setting (useReaderLang: the nav itself
+ *  is English, only the stories follow 中) from hydration on. Arrow keys move and
  *  choose, as a radiogroup does; Tab lands on the language in use. */
 export function LangSwitch({ tabbable = true }: { tabbable?: boolean }) {
-  const lang = useLang();
-  const t = useT();
+  const lang = useReaderLang();
+  const t = (key: Key) => tr(lang, key);
   const groupRef = useRef<HTMLDivElement>(null);
   const choose = (next: Lang, focus = false) => {
     if (next !== lang) setLang(next);

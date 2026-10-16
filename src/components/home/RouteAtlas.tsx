@@ -1,10 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { ATLAS_PAPER, silenceArchivePlaceLabels } from '../../lib/atlasBasemap';
-import { bindMapLanguage } from '../../lib/mapLanguage';
 import { T, useLang } from '../../i18n/react';
 import { tr } from '../../i18n/dict';
-import { getLang, type Lang } from '../../i18n/lang';
+import type { Lang } from '../../i18n/lang';
 import { MAP_BURN, MAP_INK } from '../../lib/mapInk';
 import MapGL, { Marker } from 'react-map-gl/mapbox';
 import type { MapRef } from 'react-map-gl/mapbox';
@@ -951,13 +950,6 @@ export default function RouteAtlas({
     return releaseMapPixelRatio;
   }, []);
   const lang = useLang();
-  // The basemap's own labels follow 中 / EN (src/lib/mapLanguage.ts): bound
-  // once the style has loaded, unbound with the atlas.
-  const unbindMapLanguageRef = useRef<(() => void) | null>(null);
-  useEffect(() => () => {
-    unbindMapLanguageRef.current?.();
-    unbindMapLanguageRef.current = null;
-  }, []);
   const onSettledRef = useRef(onSettled);
   onSettledRef.current = onSettled;
   const mapRef = useRef<MapRef>(null);
@@ -3455,7 +3447,7 @@ export default function RouteAtlas({
     canvas.tabIndex = 0;
     canvas.removeAttribute('aria-hidden');
     canvas.setAttribute('role', 'application');
-    canvas.setAttribute('aria-label', tr(getLang(), 'atlas.canvasAria'));
+    canvas.setAttribute('aria-label', tr('en', 'atlas.canvasAria'));
     // + and −: toward a target that each press moves on by half a level, so
     // a held key keeps on at the same calm pace instead of restarting.
     let zoomTarget = Number.NaN;
@@ -3847,10 +3839,8 @@ export default function RouteAtlas({
           // The basemap does not name the places this archive is naming:
           // each is signed already (its shield, its ticket).
           silenceArchivePlaceLabels(map, chapterRoute.map((entry) => entry.stop.name));
-          // The basemap's own place names in the page's language (the
-          // archive's places stay silenced: that is a filter, this a label).
-          unbindMapLanguageRef.current?.();
-          unbindMapLanguageRef.current = bindMapLanguage(map);
+          // The basemap's own place names stay English in either setting:
+          // only a story follows 中 (owner, 2026-10-16).
           // The phone's map: the land as a photograph of itself, in the
           // archive's own stock paint, under the labels and the route.
           if (mobile && !map.getSource('phone-satellite')) {

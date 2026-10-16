@@ -39,7 +39,7 @@ import { stockPaper, stockStyle } from '../../lib/ticketStock';
 import { CSS_EASE } from '../../lib/motion';
 import { Bi, T, useLang } from '../../i18n/react';
 import { tr, type Key } from '../../i18n/dict';
-import { getLang, type Lang } from '../../i18n/lang';
+import type { Lang } from '../../i18n/lang';
 
 // Fraunces' widest digit: `0` is 1420/2000 upm. It ships without tnum, so a
 // figure set in it changes width on every tick (`1` is 0.47em) and drags the
@@ -1548,9 +1548,9 @@ function createHands(parts: HandsParts, geo: Geo, chapters: readonly ProofChapte
     const frame = layout.frames[focal];
     const chapter = frame ? chapters[frame.row] : null;
     if (!frame || !chapter) return;
-    // In the page's language at each write (a toggle shows from the next
-    // frame the loupe rests on).
-    const lang = getLang();
+    // English in either setting: the contact sheet is the explorer's, and
+    // only a story follows 中 (owner, 2026-10-16).
+    const lang: Lang = 'en';
     if (captionNo) captionNo.textContent = tr(lang, 'closing.loupe', { nn: pad2(frame.n), total: pad2(total) });
     if (captionPlace) captionPlace.textContent = ` · ${placeOf(chapter, lang)}`;
   };

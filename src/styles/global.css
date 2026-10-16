@@ -130,9 +130,8 @@ html.lenis body {
   min-width: 40px;
   padding: 0 15px;
 }
-/* A toggle never moves the set: each link keeps the wider of its two
-   labels (both sit in one grid cell; the other language is kept for its
-   width, invisible and unread), so the bar's edge stays where it was. */
+/* Each link keeps the wider of its two labels (both sit in one grid cell;
+   the Chinese is kept for its width, invisible and unread). */
 .site-navset__link {
   display: inline-grid;
   place-items: center;
@@ -140,8 +139,11 @@ html.lenis body {
 .site-navset__link > [data-l] {
   grid-area: 1 / 1;
 }
-html[data-lang='zh'] .site-navset__link > [data-l='en'],
-html:not([data-lang='zh']) .site-navset__link > [data-l='zh'] {
+/* The nav is English in both settings now (only a story follows 中, owner
+   2026-10-16), and each link keeps the box it always had: its Chinese twin
+   still holds the cell, invisible and unread, in either setting — so the
+   set is the approved one, pixel for pixel. */
+.site-navset .site-navset__link > [data-l='zh'] {
   display: inline !important;
   visibility: hidden;
 }
@@ -323,10 +325,17 @@ html:not([data-lang='zh']) .site-lang__thumb {
 
 /* ── 中 / EN: one language on screen (src/i18n/runtime.ts) ──
    Every visible string is in the markup in both languages; html[data-lang]
-   (written before the first paint) shows one. Hidden is display:none, so a
-   screen reader reads one language too. */
-html[data-lang='zh'] [data-l='en'],
-html:not([data-lang='zh']) [data-l='zh'] {
+   (written before the first paint) shows one — inside a story only. Owner,
+   2026-10-16: 「中文翻译太奇怪了，只翻译杂志内部的文字吧」. A story's root (the
+   overlay, a /works page, its lightbox) carries data-zh-scope; everywhere
+   else the English shows in 中 as well. Hidden is display:none, so a screen
+   reader reads one language too. (A complex :not() — Safari 9+, Chrome 88+,
+   Firefox 84+.) */
+html:not([data-lang='zh']) [data-l='zh'],
+[data-l='zh']:not([data-zh-scope] *) {
+  display: none !important;
+}
+html[data-lang='zh'] [data-zh-scope] [data-l='en'] {
   display: none !important;
 }
 
@@ -337,7 +346,7 @@ html:not([data-lang='zh']) [data-l='zh'] {
    CJK / Source Han Serif where installed) where the page speaks in
    Fraunces, a Hei (PingFang SC, Noto Sans CJK, Microsoft YaHei) where it
    speaks in Space Grotesk. The stacks in @theme already fall back to them
-   per glyph. In Chinese mode the few punctuation marks the Latin faces also
+   per glyph. In a story read in Chinese the few punctuation marks the Latin faces also
    carry — the dash, the curly quotes, the ellipsis — are taken from the
    Chinese face instead, so ——, “” and … are the Chinese ones (a joined
    dash, centred dots), never Fraunces' Latin ones inside a Chinese line.
@@ -357,7 +366,9 @@ html:not([data-lang='zh']) [data-l='zh'] {
     local('Source Han Sans SC Regular'), local('SourceHanSansSC-Regular'), local('Microsoft YaHei');
   unicode-range: U+2014, U+2018-2019, U+201C-201D, U+2026;
 }
-html[data-lang='zh'] {
+/* (Inside a story only: only a story is read in Chinese, owner 2026-10-16;
+   the English UI keeps the Latin faces' own punctuation in either setting.) */
+html[data-lang='zh'] [data-zh-scope] {
   --font-display: 'Han Punct Serif', "Fraunces", "Fraunces Fallback", ui-serif, Georgia, "Songti SC", "Noto Serif SC", "Source Han Serif SC", "Noto Serif CJK SC", STSong, SimSun, serif;
   --font-ui: 'Han Punct Sans', "Space Grotesk", "Grotesk Fallback", ui-sans-serif, system-ui, "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Source Han Sans SC", "Microsoft YaHei", sans-serif;
 }
@@ -2352,11 +2363,11 @@ html[data-atlas-camera='flying'] .explorer-hint[data-shown] {
    page is no darker (the owner, 2026-09-28: 背景很暗). On a phone the dek
    already stands clear of the lines (6.4:1 or more where one crosses it). */
 @media (min-width: 1024px) {
-  html[data-lang='zh'] .story-spread__meta .story-dek {
+  html[data-lang='zh'] [data-zh-scope] .story-spread__meta .story-dek {
     position: relative;
     isolation: isolate;
   }
-  html[data-lang='zh'] .story-spread__meta .story-dek::before {
+  html[data-lang='zh'] [data-zh-scope] .story-spread__meta .story-dek::before {
     --dek-ground: color-mix(in srgb, var(--story-spread-paper) 78%, #0a0a09);
     content: '';
     position: absolute;
@@ -2370,7 +2381,7 @@ html[data-atlas-camera='flying'] .explorer-hint[data-shown] {
       linear-gradient(transparent, #000 0.8em, #000 calc(100% - 0.8em), transparent);
     mask-composite: intersect;
   }
-  html[data-lang='zh'] .story[data-map="dark"] .story-spread__meta .story-dek::before {
+  html[data-lang='zh'] [data-zh-scope] .story[data-map="dark"] .story-spread__meta .story-dek::before {
     --dek-ground: color-mix(in srgb, var(--story-spread-paper) 55%, #0a0a09);
   }
 }
@@ -2934,8 +2945,11 @@ html[data-atlas-camera='flying'] .explorer-hint[data-shown] {
 .story-chapter__title:focus {
   outline: none;
 }
-/* Han characters are not tightened (a title he writes in Chinese). */
-.story-chapter__title:lang(zh) {
+/* Han characters are not tightened (a title he writes in Chinese, or the
+   story read in 中 — keyed on the setting as well as on lang, so a /works
+   page reloaded in 中 is right before its island sets the story's lang). */
+.story-chapter__title:lang(zh),
+html[data-lang='zh'] [data-zh-scope] .story-chapter__title {
   letter-spacing: 0;
 }
 .story-chapter .story-chapter__intro {
@@ -3016,7 +3030,8 @@ html[data-atlas-camera='flying'] .explorer-hint[data-shown] {
 }
 .story-toc__link[aria-current] .story-toc__title { font-style: italic; }
 .story-toc__link[aria-current] .story-toc__no { color: var(--story-ink); }
-.story-toc__title:lang(zh) { font-style: normal; }
+.story-toc__title:lang(zh),
+html[data-lang='zh'] [data-zh-scope] .story-toc__title { font-style: normal; }
 @media (min-width: 1024px) {
   /* The rail's columns, from the introduction's top to the end page: the
      list rides up with the paper, then holds under the running head, kept

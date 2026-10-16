@@ -63,7 +63,6 @@ const inChinese = noteInChinese(note);
 const minutes = readingMinutes(note);
 const minutesZh = readingMinutes(inChinese);
 const description = noteDescription(note);
-const descriptionZh = noteDescription(inChinese);
 const titleLang = langOf(note.title);
 const shareCard = cover ? shareCardUrl(cover) : '';
 const hasChinese = noteHasHan(note);
@@ -97,8 +96,6 @@ const articleSchema = {
 <Layout
   title={`${note.title} | Ryan`}
   description={description || tr('en', 'note.descriptionFallback')}
-  titleZh={note.titleZh ? `${note.titleZh} | Ryan` : undefined}
-  descriptionZh={descriptionZh || tr('zh', 'note.descriptionFallback')}
   ogImage={shareCard || undefined}
   ogType="article"
   dark={true}

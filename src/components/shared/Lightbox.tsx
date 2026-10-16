@@ -4,7 +4,7 @@ import { motion, AnimatePresence, animate, useIsPresent, useMotionValue, useRedu
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import type { Photo } from '../../types';
 import { photoAccessibleLabel, photoDescription } from '../../lib/narratives';
-import { Bi, T, useLang, useT } from '../../i18n/react';
+import { Bi, T, useLang, useT, useZhScopeAttrs } from '../../i18n/react';
 import { fileDims, lightboxImageSources, prepareLightboxImage } from '../../lib/lightboxImage';
 import { CSS_EASE, DUR, DUR_MS, EASE } from '../../lib/motion';
 import { pullAxis, pullCloses, pullGive, pullSpeed, type PullSample } from '../../lib/lightboxPull';
@@ -159,6 +159,8 @@ function CaptionSlot({ slot, value, valueZh, cue, className, valueClassName }: {
 export default function Lightbox({ photos, initialIndex, onClose, collectionName, collectionNameZh, origin, resolveTarget, onIndexChange }: LightboxProps) {
   const t = useT();
   const lang = useLang();
+  // Opened from a story, it is the story's (its Chinese shows in 中).
+  const scopeAttrs = useZhScopeAttrs();
   const [index, setIndex] = useState(initialIndex);
   const [requestedIndex, setRequestedIndex] = useState(initialIndex);
   const [retryAttempt, setRetryAttempt] = useState(0);
@@ -574,6 +576,7 @@ export default function Lightbox({ photos, initialIndex, onClose, collectionName
   return (
     <motion.div
       ref={dialogRef}
+      {...scopeAttrs}
       id="lightbox"
       data-protected="true"
       role="dialog"

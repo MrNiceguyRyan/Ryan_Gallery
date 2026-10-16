@@ -1,14 +1,19 @@
 // ── 中 / EN: the language on one URL ──
 // The owner's decisions (2026-09-28): one URL, toggled in place (no /zh
-// routes); his name stays "Ryan Xu"; route shields stay English; the map's
-// own labels follow the toggle; we translate first and he edits later.
+// routes); his name stays "Ryan Xu"; route shields stay English; we
+// translate first and he edits later. And (2026-10-16) 「中文翻译太奇怪了，只翻译
+// 杂志内部的文字吧」: 中 now means "read the stories in Chinese". Only a story
+// (the overlay, a /works page, its lightbox: [data-zh-scope]) switches; the
+// nav, the film, the entrance, the explorer, the maps' own labels, the other
+// pages and the document's title stay English in either setting.
 //
 // How a page shows one language (the architecture, in one place):
 //
 //  1. BOTH languages are in the server's markup for every visible string —
 //     <span data-l="en">Map</span><span data-l="zh" lang="zh-Hans">地图</span>
 //     (src/i18n/react.tsx <T>, src/i18n/T.astro) — and global.css shows one:
-//     html[data-lang="zh"] [data-l="en"] { display: none } and the reverse.
+//     the Chinese inside a [data-zh-scope] story in 中, the English
+//     everywhere else.
 //     So the first paint is already in the reader's language (no flash of
 //     English on a reload), React hydrates exactly the markup the server
 //     sent (no #418: nothing about the language is decided during
@@ -18,15 +23,14 @@
 //     reads one language.
 //  2. The language itself is decided BEFORE the first paint, by the inline
 //     script this module builds (langHeadScript, in Layout's <head>): it reads
-//     localStorage and writes html[lang] (en | zh-Hans) and html[data-lang]
-//     (en | zh), and the document title and description from their data-zh
-//     twins. On an in-site arrival (Astro's ClientRouter) it writes the same
+//     localStorage and writes html[data-lang] (en | zh); html[lang] stays
+//     en. On an in-site arrival (Astro's ClientRouter) it writes the same
 //     on the incoming document before the swap.
 //  3. What cannot be two spans — an aria-label, an alt, a title attribute,
 //     a string a script measures — is a string of ONE language. In an island
-//     it comes from useT()/useLang(), whose server snapshot is 'en' (so
-//     hydration matches) and which re-render into the stored language right
-//     after; in static Astro markup it carries data-i18n-attrs and this
+//     it comes from useT()/useLang(): English outside a story; inside one
+//     (<ZhScope>) its server snapshot is 'en' (so hydration matches) and it
+//     re-renders into the stored language right after; in static Astro markup it carries data-i18n-attrs and this
 //     script sets it on DOMContentLoaded, after every swap and on a toggle.
 //
 // Everything here is pure; the inline script is built from these very
@@ -47,28 +51,19 @@ export function langOfValue(value: unknown): Lang {
   return value === 'zh' ? 'zh' : 'en';
 }
 
-/** Mark a document for a language: html[lang] and html[data-lang], its
- *  <title> and meta description from their data-en / data-zh twins (the
- *  English is kept as data-en the first time, so a toggle can go back), and
- *  every static attribute that carries data-i18n-attrs. Safe on a document
- *  that is not in the window yet (the ClientRouter's incoming page). */
+/** Mark a document for a language: html[data-lang] (en | zh), which the
+ *  stories' CSS reads, and every static attribute that carries
+ *  data-i18n-attrs — in the reader's language inside a story
+ *  ([data-zh-scope]), in English everywhere else. Safe on a document that is
+ *  not in the window yet (the ClientRouter's incoming page).
+ *  Only the stories follow 中 (owner, 2026-10-16: 「中文翻译太奇怪了，只翻译
+ *  杂志内部的文字吧」), so html[lang], the <title> and the description stay
+ *  English; a story's root carries lang="zh-Hans" itself in 中
+ *  (src/i18n/react.tsx useZhScopeAttrs). */
 export function markDocument(doc: Document, lang: Lang) {
   var root = doc.documentElement;
-  root.setAttribute('lang', lang === 'zh' ? 'zh-Hans' : 'en');
+  if (root.getAttribute('lang') !== 'en') root.setAttribute('lang', 'en');
   root.setAttribute('data-lang', lang);
-  var title = doc.querySelector('title');
-  if (title) {
-    if (!title.hasAttribute('data-en')) title.setAttribute('data-en', title.textContent || '');
-    var nextTitle = title.getAttribute('data-' + lang);
-    if (nextTitle != null && title.textContent !== nextTitle) title.textContent = nextTitle;
-  }
-  var metas = doc.querySelectorAll('meta[data-zh]');
-  for (var i = 0; i < metas.length; i += 1) {
-    var meta = metas[i];
-    if (!meta.hasAttribute('data-en')) meta.setAttribute('data-en', meta.getAttribute('content') || '');
-    var content = meta.getAttribute('data-' + lang);
-    if (content != null) meta.setAttribute('content', content);
-  }
   var nodes = doc.querySelectorAll('[data-i18n-attrs]');
   for (var j = 0; j < nodes.length; j += 1) {
     var node = nodes[j];
@@ -79,8 +74,9 @@ export function markDocument(doc: Document, lang: Lang) {
       pairs = null;
     }
     if (!pairs) continue;
+    var here = node.closest && node.closest('[data-zh-scope]') ? lang : 'en';
     for (var name in pairs) {
-      var value = pairs[name] && pairs[name][lang];
+      var value = pairs[name] && pairs[name][here];
       if (typeof value === 'string' && node.getAttribute(name) !== value) node.setAttribute(name, value);
     }
   }

@@ -60,7 +60,7 @@ const headline = (['en', 'zh'] as const).map((lang) => {
 });
 ---
 
-<Layout title={tr('en', 'travel.meta.title')} description={tr('en', 'travel.meta.description')} titleZh={tr('zh', 'travel.meta.title')} descriptionZh={tr('zh', 'travel.meta.description')} dark={true} ogImage={ogPhoto ? `${ogPhoto}?auto=format&w=1200&h=630&fit=crop&q=85` : undefined}>
+<Layout title={tr('en', 'travel.meta.title')} description={tr('en', 'travel.meta.description')} dark={true} ogImage={ogPhoto ? `${ogPhoto}?auto=format&w=1200&h=630&fit=crop&q=85` : undefined}>
   {/* Mapbox-only connection hints. Its CSS ships with the island so ClientRouter
        navigation cannot start the map before its styles are available. */}
   <Fragment slot="head">
@@ -144,15 +144,6 @@ const headline = (['en', 'zh'] as const).map((lang) => {
 </Layout>
 
 <style is:global>
-  /* 中: the headline is one line (为档案制图。). The Han leading floor
-     (global.css "Chinese type", 1.32) is for lines that stack; on this one
-     it only added a third of an em over the headline, and the masthead is
-     bottom-aligned at a fixed height, so it pushed the eyebrow up into the
-     nav's scrim band the masthead's height was set to clear. */
-  .travel-workspace__title [data-l='zh'] {
-    line-height: 1;
-  }
-
   @media (max-width: 1023px) and (max-height: 520px) and (orientation: landscape) {
     .travel-workspace .atlas-mobile-sheet {
       max-height: min(62svh, calc(100% - 4.5rem)) !important;

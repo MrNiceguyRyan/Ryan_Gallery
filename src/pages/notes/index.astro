@@ -53,7 +53,6 @@ const DEK = siteText(settings).notesDek;
 const numberOf = (slug: string) => pad2(numbers.get(slug) ?? 0);
 const title = tr('en', 'notes.title');
 const description = count ? tr('en', 'notes.description', { dek: DEK.en }) : tr('en', 'notes.descriptionEmpty');
-const descriptionZh = count ? tr('zh', 'notes.description', { dek: DEK.zh ?? DEK.en }) : tr('zh', 'notes.descriptionEmpty');
 // Both languages of a label whose figures differ by language.
 const pair = (en: string, zh: string) => ({ en, zh });
 ---
@@ -61,8 +60,6 @@ const pair = (en: string, zh: string) => ({ en, zh });
 <Layout
   title={title}
   description={description}
-  titleZh={tr('zh', 'notes.title')}
-  descriptionZh={descriptionZh}
   ogImage={ogImage || undefined}
   dark={true}
 >

@@ -72,10 +72,10 @@ test('中: the story dek is set at 1.6, and on the map page a soft veil of the g
   assert.match(dek, /--zh-leading: 1\.6;/);
   // The Chinese line reads its leading from --zh-leading.
   assert.match(css, /\[data-l='zh'\] \{[^}]*line-height: var\(--zh-leading/);
-  const veil = css.slice(css.indexOf("html[data-lang='zh'] .story-spread__meta .story-dek::before"));
+  const veil = css.slice(css.indexOf("html[data-lang='zh'] [data-zh-scope] .story-spread__meta .story-dek::before"));
   assert.match(veil, /^[^}]*z-index: -1;[^}]*pointer-events: none;[^}]*background: var\(--dek-ground\);[^}]*opacity: 0\.6;[^}]*mask-composite: intersect;/);
-  // Desktop only, Chinese only; the ground's own colour (no darker page).
-  const head = css.slice(0, css.indexOf("html[data-lang='zh'] .story-spread__meta .story-dek::before"));
+  // Desktop only, Chinese only (inside a story, the one place 中 reads); the ground's own colour (no darker page).
+  const head = css.slice(0, css.indexOf("html[data-lang='zh'] [data-zh-scope] .story-spread__meta .story-dek::before"));
   assert.match(head.slice(head.lastIndexOf('@media')), /^@media \(min-width: 1024px\) \{/);
   assert.match(veil, /--dek-ground: color-mix\(in srgb, var\(--story-spread-paper\) 78%, #0a0a09\);/);
 });
