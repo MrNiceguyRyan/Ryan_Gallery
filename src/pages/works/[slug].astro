@@ -192,6 +192,10 @@ const collectionSchema = {
 >
   <Fragment slot="head">
     <link rel="preconnect" href="https://api.mapbox.com" crossorigin />
+    {/* The place this story stands for: going home from here (its Back,
+        the wordmark) opens the globe with it in hand, no film, no pass
+        (src/lib/reelVisit.ts, STORY_PLACE_META). */}
+    <meta name="rx:place" content={collection._id} />
   </Fragment>
   {/* Same MagazineLayout story used by the homepage overlay — so arriving
        from the Map's "Explore Story" link is identical to opening a story
