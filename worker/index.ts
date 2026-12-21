@@ -13,12 +13,12 @@
 // cookie, no query string; invocation logs are off (wrangler.jsonc), so
 // nothing about the request is kept but this line.
 
-// The report's reading (./report.ts) is a module of its own: this file, the
-// worker's entry, exports its handler and nothing else — the Workers runtime
-// reads every export of the entry as a handler, and a constant there stops
-// it starting at all (`wrangler dev`: "Incorrect type for map entry
+// The report's reading (./clientError.ts) is a module of its own: this file,
+// the worker's entry, exports its handler and nothing else — the Workers
+// runtime reads every export of the entry as a handler, and a constant there
+// stops it starting at all (`wrangler dev`: "Incorrect type for map entry
 // 'MAX_REPORT_BYTES'").
-import { reportLine } from './report.ts';
+import { readReportBody, reportLine } from './clientError.ts';
 
 interface Env {
   ASSETS: { fetch: (request: Request) => Promise<Response> };
@@ -29,7 +29,9 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === '/api/client-error') {
       if (request.method !== 'POST') return new Response(null, { status: 405, headers: { allow: 'POST' } });
-      const line = reportLine(await request.text());
+      const body = await readReportBody(request);
+      if (body.kind === 'oversized') return new Response(null, { status: 413 });
+      const line = body.kind === 'report' ? reportLine(body.raw) : null;
       if (line) console.log(line);
       return new Response(null, { status: 204 });
     }

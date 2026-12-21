@@ -13,10 +13,17 @@ export function fileDims(url: string): { width: number; height: number } | null 
 
 /** Keep responsive selection identical for the visible image and its decode gate. */
 export function lightboxImageSources(imageUrl: string) {
+  const shape = fileDims(imageUrl);
+  const ratio = shape ? shape.width / shape.height : null;
+  // Match .gallery-lightbox-photo--sized, including its short landscape
+  // layout. These are CSS lengths; srcset selection accounts for DPR.
+  const sizes = ratio && Number.isFinite(ratio)
+    ? `(orientation: landscape) and (max-height: 520px) min(76vw, ${58 * ratio}dvh), min(92vw, ${78 * ratio}dvh)`
+    : '92vw';
   return {
     src: `${imageUrl}?auto=format&w=1400&q=88`,
     srcSet: `${imageUrl}?auto=format&w=900&q=88 900w, ${imageUrl}?auto=format&w=1400&q=88 1400w, ${imageUrl}?auto=format&w=2000&q=85 2000w`,
-    sizes: '92vw',
+    sizes,
   };
 }
 

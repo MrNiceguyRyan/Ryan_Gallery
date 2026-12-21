@@ -62,9 +62,10 @@ const cases = () => {
 };
 
 /** The framed slots, in reading order, with their entrance and their
- *  tallest frame at the design window. */
+ *  tallest frame at the original entrance-design size. Reading sizes may
+ *  shrink without changing the established entrance sequence. */
 const framedOf = ({ slots, ratios, entrances }) => {
-  const boxes = storyBoxes(slots, ratios, DESIGN_W, DESIGN_H);
+  const boxes = storyBoxes(slots, ratios, DESIGN_W, DESIGN_H, { entranceSizing: true });
   return slots.flatMap((slot, index) => (entrances[index]
     ? [{ slot, index, ...entrances[index], tallest: Math.max(...boxes[index].frames.map((f) => f.h.v)) }]
     : []));

@@ -101,7 +101,7 @@ const isDealt = (slot: Slot) => slot.kind !== 'OPEN' && slot.kind !== 'END' && s
  *             other one.
  */
 export function planEntrances(slots: readonly Slot[], ratios: readonly number[]): Array<SlotEntrance | null> {
-  const boxes = storyBoxes(slots, ratios, DESIGN_W, DESIGN_H);
+  const boxes = storyBoxes(slots, ratios, DESIGN_W, DESIGN_H, { entranceSizing: true });
   const framed = slots.flatMap((slot, index) => (isDealt(slot) ? [index] : []));
   const developAt = framed.find((index) => slots[index].kind === 'FEATURE')
     ?? framed.find((index) => slots[index].kind === 'SCREEN')

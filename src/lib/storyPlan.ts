@@ -361,18 +361,17 @@ export function storyGrid(W: number, H: number) {
     colX,
     cols,
     colEnd,
-    /** The tallest an in-flow frame may be: the screen under the running
-     *  head, less its caption's room. */
-    Hmax: sub(vh, px(STORY_HEAD + CAPTION_ROOM)),
+    /** Keep reading frames below two thirds of the screen, with a pixel
+     *  cap on large displays and room for the running head and caption. */
+    Hmax: least(vhShare(0.66), px(640), sub(vh, px(STORY_HEAD + CAPTION_ROOM))),
     /** Where the frames live: columns 4–12. Columns 1–3 are the rail, the
      *  kept stub's. */
     fieldX: colX(4),
     field: cols(9),
     fieldEnd: colEnd(12),
     rail: cols(3),
-    /** Between slots: a tenth of the screen (it was 0.14, 140px at 1000;
-     *  the owner asked for the photographs a little closer together). */
-    gap: most(px(68), vhShare(0.1)),
+    /** A compact reading gap, bounded on short and tall displays. */
+    gap: least(px(52), most(px(32), vhShare(0.046))),
     /** Between the two frames of a pair (was 0.045 of the width). */
     pairGap: most(px(36), vwShare(0.034)),
   };
@@ -380,15 +379,14 @@ export function storyGrid(W: number, H: number) {
 
 export type StoryGrid = ReturnType<typeof storyGrid>;
 
-/** Frame 01 on the opening spread. A landscape sits flush top and right, from
- *  just left of column 6 to the window's edge (no taller than 0.72 of the
- *  screen, which leaves paper under it for its caption, the dek and the
- *  credits); a portrait stands the full height, flush right. The map page is
- *  everything to its left. Both keep the file's ratio. */
+/** Frame 01 stays flush top and right, leaving the title's map page to its
+ *  left. Both orientations keep their file ratio and leave paper below:
+ *  at most 70% of the screen or 680px high. */
 export function openerBox(grid: StoryGrid, ratio: number) {
   const mapMin = sub(grid.colX(6), over(grid.G, 2));
   const room = sub(grid.vw, mapMin);
-  const w = isLandscape(ratio) ? least(room, times(grid.vh, 0.72 * ratio)) : least(times(grid.vh, ratio), room);
+  const height = least(times(grid.vh, 0.7), px(680));
+  const w = least(room, times(height, ratio));
   const x = sub(grid.vw, w);
   return { x, w, h: over(w, ratio) };
 }
@@ -432,13 +430,22 @@ const ZERO = px(0);
 
 /** Every slot's boxes on desktop (≥1024). Frame heights are the frame's
  *  width over its ratio, so every box is the file's shape. */
-export function storyBoxes(slots: readonly Slot[], ratios: readonly number[], W: number, H: number): SlotBoxes[] {
+export function storyBoxes(
+  slots: readonly Slot[],
+  ratios: readonly number[],
+  W: number,
+  H: number,
+  { entranceSizing = false }: { entranceSizing?: boolean } = {},
+): SlotBoxes[] {
   const g = storyGrid(W, H);
+  // Entrance selection keeps its original design heights. Compacting the
+  // printed frames must not move the shutter/develop beats to other photos.
+  const Hmax = entranceSizing ? sub(g.vh, px(STORY_HEAD + CAPTION_ROOM)) : g.Hmax;
   return slots.map((slot) => {
     const r = slot.frames.map((index) => ratios[index]);
     const frame = (index: number, x: Q, w: Q, y: Q = ZERO): FrameBox => ({ frame: slot.frames[index], x, w, h: over(w, r[index]), y });
     const right = (w: Q) => sub(g.fieldEnd, w);
-    const capped = (w: Q, ratio: number) => least(w, times(g.Hmax, ratio));
+    const capped = (w: Q, ratio: number) => least(w, times(Hmax, ratio));
     switch (slot.kind) {
       case 'OPEN': {
         const box = openerBox(g, r[0]);
@@ -448,9 +455,9 @@ export function storyBoxes(slots: readonly Slot[], ratios: readonly number[], W:
         const w = capped(g.cols(isLandscape(r[0]) ? 3 : 2), r[0]);
         return {
           slot,
-          frames: [frame(0, right(w), w, g.vhShare(0.11))],
+          frames: [frame(0, right(w), w, g.vhShare(0.04))],
           text: [{ role: 'lede', x: g.colX(4), w: g.cols(5), y: ZERO }],
-          top: g.vhShare(0.14),
+          top: g.vhShare(0.05),
         };
       }
       case 'LEDE2': {
@@ -463,11 +470,11 @@ export function storyBoxes(slots: readonly Slot[], ratios: readonly number[], W:
             { role: 'band1', x: g.colX(4), w: g.cols(4), y: ZERO },
             { role: 'band2', x: g.colX(9), w: g.cols(4), y: ZERO },
           ],
-          top: g.vhShare(0.14),
+          top: g.vhShare(0.05),
         };
       }
       case 'SCREEN': {
-        const w = least(g.vw, times(g.Hmax, r[0]));
+        const w = least(g.vw, times(Hmax, r[0]));
         return { slot, frames: [frame(0, ZERO, w)], text: [], top: g.gap };
       }
       case 'FEATURE': {
@@ -477,7 +484,7 @@ export function storyBoxes(slots: readonly Slot[], ratios: readonly number[], W:
       case 'PAIR': {
         const portraits = !isLandscape(r[0]) && !isLandscape(r[1]);
         const room = portraits ? g.cols(7) : g.field;
-        const h = least(over(sub(room, g.pairGap), r[0] + r[1]), g.vhShare(0.86), g.Hmax);
+        const h = least(over(sub(room, g.pairGap), r[0] + r[1]), g.vhShare(0.86), Hmax);
         const w0 = times(h, r[0]);
         const w1 = times(h, r[1]);
         const total = add(times(h, r[0] + r[1]), g.pairGap);
@@ -487,7 +494,7 @@ export function storyBoxes(slots: readonly Slot[], ratios: readonly number[], W:
         return { slot, frames: [frame(0, x, w0), frame(1, add(x, w0, g.pairGap), w1)], text: [], top: g.gap };
       }
       case 'PAGE': {
-        const w = least(times(g.Hmax, r[0]), g.field);
+        const w = least(times(Hmax, r[0]), g.field);
         return { slot, frames: [frame(0, add(g.fieldX, over(sub(g.field, w), 2)), w)], text: [], top: g.gap };
       }
       case 'COLUMN': {
@@ -504,16 +511,16 @@ export function storyBoxes(slots: readonly Slot[], ratios: readonly number[], W:
           slot,
           frames: r.length ? [frame(0, right(w), w)] : [],
           text: [{ role: 'part', x: g.colX(4), w: g.cols(4), y: px(40) }],
-          top: add(g.gap, px(28)),
+          top: add(g.gap, px(12)),
         };
       }
       case 'CHAPTER': {
         // The opener's words in columns 4–7 and the part's first frame hung
         // at the right edge beside them, as Part II's. A part is a real
-        // pause, 2.4 gaps above it (240px at 1000 high, against 100 between
-        // slots); the frames no part holds follow a shorter one, a gap and a
-        // half, so the remainder stays quieter than the parts. Beside a
-        // portrait the words are as tall as the frame, so the title and intro
+        // pause, 1.6 reading gaps above it; the frames no part holds follow
+        // a shorter 1.2-gap pause, so the remainder stays quieter than the
+        // parts. Beside a portrait the words are as tall as the frame, so
+        // the title and intro
         // can stand at its foot (global.css) instead of leaving a column of
         // blank paper under a title set at the top.
         const w = capped(g.cols(isLandscape(r[0]) ? 5 : 4), r[0]);
@@ -527,7 +534,7 @@ export function storyBoxes(slots: readonly Slot[], ratios: readonly number[], W:
             y: ZERO,
             ...(isLandscape(r[0]) ? null : { h: over(w, r[0]) }),
           }],
-          top: slot.more ? add(g.gap, over(g.gap, 2)) : times(g.gap, 2.4),
+          top: times(g.gap, slot.more ? 1.2 : 1.6),
         };
       }
       case 'QUOTE':

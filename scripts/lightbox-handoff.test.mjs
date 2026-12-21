@@ -84,6 +84,34 @@ test('old image and metadata remain until the selected responsive image has deco
   await unmount();
 });
 
+test('visible, predecoded and prefetched frames share each photograph\'s responsive sizes', async () => {
+  const originalUrls = photos.map((photo) => photo.imageUrl);
+  photos[0].imageUrl = 'https://images.test/portrait-2000x3000.jpg';
+  photos[1].imageUrl = 'https://images.test/landscape-3000x2000.jpg';
+  try {
+    await mount();
+    const portraitSizes = document.querySelector('.gallery-lightbox-photo').getAttribute('sizes');
+    assert.match(portraitSizes, /min\(92vw, 52dvh\)/);
+    const prefetched = pending.find((image) => image.url.startsWith(photos[1].imageUrl));
+    assert.ok(prefetched, 'the next photograph is prefetched before navigation');
+    assert.match(prefetched.sizes, /min\(92vw, 117dvh\)/);
+    assert.notEqual(prefetched.sizes, portraitSizes, 'prefetch uses the next frame\'s shape');
+
+    await key('ArrowRight');
+    const requested = pending.findLast((image) => image.url.startsWith(photos[1].imageUrl) && image.onload);
+    assert.equal(requested.sizes, prefetched.sizes);
+    assert.equal(requested.srcset, prefetched.srcset);
+    await decode(requested);
+    const shown = document.querySelector('.gallery-lightbox-photo');
+    assert.equal(shown.getAttribute('sizes'), requested.sizes);
+    assert.equal(shown.getAttribute('srcset'), requested.srcset);
+    assert.equal(shown.getAttribute('src'), requested.src);
+  } finally {
+    await unmount();
+    photos.forEach((photo, index) => { photo.imageUrl = originalUrls[index]; });
+  }
+});
+
 test('late decode from a superseded frame cannot overwrite the latest selection', async () => {
   await mount();
   await key('ArrowRight');

@@ -12,6 +12,7 @@ import { reelRouterScript } from '../lib/reelVisit';
 import { isStorySampleBuild } from '../lib/storyChaptersSample';
 import { langHeadScript } from '../i18n/runtime';
 import { errorReportScript } from '../lib/errorReport';
+import { serializeJsonLd } from '../lib/jsonLd';
 import { tr } from '../i18n/dict';
 import T from '../i18n/T.astro';
 
@@ -142,7 +143,7 @@ const notesSample = process.env.NOTES_SAMPLE === '1' || undefined;
 
     {/* ── Structured data: Person + WebSite + page-specific blocks ── */}
     {allJsonLd.map((schema) => (
-      <script type="application/ld+json" set:html={JSON.stringify(schema)} />
+      <script type="application/ld+json" set:html={serializeJsonLd(schema)} />
     ))}
 
     {/* Page-specific <head> injections (preconnects, stylesheets) */}

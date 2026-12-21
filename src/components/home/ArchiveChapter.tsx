@@ -22,6 +22,7 @@ import { useHoverCapable } from '../../lib/useHoverCapable';
 import { usePressGive } from '../../lib/usePressGive';
 import { stockPaper, stockStyle } from '../../lib/ticketStock';
 import { CSS_EASE, EASE, SPRING, smootherstep } from '../../lib/motion';
+import { revealCoverPhoto } from '../../lib/coverPhotoReveal';
 import {
   ARRIVAL,
   DOCK,
@@ -94,8 +95,8 @@ interface ArchiveChapterProps {
    *  editorial spread (image + a text rail) used for the opening chapter. */
   variant?: 'feature' | 'cover';
   /** Desktop archive only: the ticket, the masked title rise and the
-   *  focus-driven title weight. The cover itself has no entrance anywhere: it
-   *  is simply there, whole, and scrolls in with the page. */
+   *  focus-driven title weight. The first docked cover softly inks in at
+   *  the boarding-pass hand-off without moving or resizing its photograph. */
   desktopMotion?: boolean;
   /** The stub's "Next stop": the next place (the explorer turns the planet
    *  to it; nothing tears). */
@@ -1217,13 +1218,26 @@ function ArchiveChapter({
   // once it is down its tab and cue come in.
   const arriveIn = (arrive: DockArrive) => {
     settlePlay();
-    const { dock, plate } = parts();
+    const { dock, plate, print } = parts();
     if (!dock || !plate) return;
     dock.removeAttribute('data-cut');
     const play = newPlay('arrive', arrive.key, 'in', 'arrive');
     dock.setAttribute('data-switch', 'in');
     if (reduce) {
       settlePlay(true);
+      return;
+    }
+    if (arrive.photoOnly && print) {
+      // Start at the actual print, not the earlier click's timestamp. A
+      // short expo-out already looked complete by the first visible frame.
+      const reveal = revealCoverPhoto(print);
+      play.anims.push(reveal);
+      play.inked = true;
+      play.relayed = true;
+      play.tip = popTip(play, performance.now());
+      void reveal.finished.then(() => {
+        if (playRef.current === play) settlePlay(true);
+      }).catch(() => {});
       return;
     }
     // Out of the hand until it comes up (it is on the map, unseen).
@@ -1233,12 +1247,14 @@ function ArchiveChapter({
       play.inked = true;
       play.relayed = true;
     });
-    play.anims.push(startAt(dock.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ARRIVAL.fadeMs, easing: CSS_EASE.arrive, fill: 'backwards' }), arrive.expandAt));
-    play.plate = startAt(
-      plate.animate([{ transform: `translate3d(0, ${ARRIVAL.risePx}px, 0) scale(${ARRIVAL.riseScale})` }, { transform: 'translate3d(0, 0, 0) scale(1)' }], { duration: TICKET_EXPAND_MS, easing: CSS_EASE.arrive, fill: 'backwards' }),
-      arrive.expandAt,
-    );
-    play.anims.push(play.plate);
+    play.anims.push(startAt((arrive.photoOnly && print ? print : dock).animate([{ opacity: 0 }, { opacity: 1 }], { duration: ARRIVAL.fadeMs, easing: CSS_EASE.arrive, fill: 'backwards' }), arrive.expandAt));
+    if (!arrive.photoOnly) {
+      play.plate = startAt(
+        plate.animate([{ transform: `translate3d(0, ${ARRIVAL.risePx}px, 0) scale(${ARRIVAL.riseScale})` }, { transform: 'translate3d(0, 0, 0) scale(1)' }], { duration: TICKET_EXPAND_MS, easing: CSS_EASE.arrive, fill: 'backwards' }),
+        arrive.expandAt,
+      );
+      play.anims.push(play.plate);
+    }
     play.tip = popTip(play, arrive.tipAt);
     openAndTip(play, { ...afterOpening(arrive.expandAt), tipAt: arrive.tipAt, extrasAt: arrive.extrasAt });
   };
@@ -1282,6 +1298,7 @@ function ArchiveChapter({
     let leaving = false;
     let seenSwitch = '';
     let seenArrive = 0;
+    let entryFade: Animation | null = null;
     let hiddenAt = Number.NEGATIVE_INFINITY;
     let reseatTimer = 0;
     // Let go mid-switch, a ticket fades where it lies (it was pinned there:
@@ -1308,6 +1325,8 @@ function ArchiveChapter({
       // A new switch (or a new timing of it), or none: this cover's part.
       const heard = sw ? `${sw.key}.${sw.rev}` : '';
       if (heard !== seenSwitch) {
+        entryFade?.cancel();
+        entryFade = null;
         seenSwitch = heard;
         onSwitchRef.current(sw, at, frame.at);
       }
@@ -1334,6 +1353,12 @@ function ArchiveChapter({
         }
       }
       if (at !== shown) {
+        // Direct selection replaces the previous print immediately; do not
+        // leave its old fold travelling over the new photograph.
+        if (!at && frame.arrive?.photoOnly) {
+          settlePlayRef.current();
+          dock.setAttribute('data-cut', '');
+        }
         shown = at;
         dockShownRef.current = at;
         window.clearTimeout(reseatTimer);
@@ -1344,10 +1369,23 @@ function ArchiveChapter({
           // must fold and fade, not vanish.
           dock.removeAttribute('data-cut');
           dock.setAttribute('data-at', '');
+          // The first cover is planted only when the entry camera lands.
+          // Soften that visibility edge while the torn stub is on its way;
+          // keep its target geometry and the courier's timing unchanged.
+          // Read the layout-effect marker here: this subscription outlives
+          // the render that asks for the boarding-pass hand-off.
+          if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches
+            && plateRef.current?.hasAttribute('data-stub-awaited') && !sw && !frame.arrive) {
+            entryFade?.cancel();
+            const print = parts().print;
+            entryFade = print ? revealCoverPhoto(print) : null;
+          }
           const appeared = dockAppearRef.current;
           dockAppearRef.current = null;
           appeared?.();
         } else {
+          entryFade?.cancel();
+          entryFade = null;
           dock.removeAttribute('data-at');
           // Let go (not handed on in a switch, not cut unseen): it folds
           // back into its ticket as it fades — or, a ticket mid-switch
@@ -1389,6 +1427,7 @@ function ArchiveChapter({
     });
     return () => {
       off();
+      entryFade?.cancel();
       window.clearTimeout(reseatTimer);
       dockShownRef.current = false;
       settlePlayRef.current();

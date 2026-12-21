@@ -1,4 +1,5 @@
 import { defineConfig } from 'astro/config';
+import { realpathSync } from 'node:fs';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@astrojs/react';
 import sanity from '@sanity/astro';
@@ -14,12 +15,15 @@ function stablePreview() {
       'astro:config:setup': ({ command, config, updateConfig }) => {
         updateConfig({
           vite: {
-            cacheDir: new URL(`./node_modules/.vite-${command}/`, config.root).pathname,
+            cacheDir: new URL(`./.astro/vite-${command}/`, config.root).pathname,
             ...(command === 'dev' ? {
               server: {
                 port: config.server.port,
                 strictPort: true,
                 hmr: { clientPort: config.server.port },
+                // A worktree may share installed packages through a symlink.
+                // Allow those dependencies, without serving the other checkout.
+                fs: { allow: [config.root.pathname, realpathSync(new URL('./node_modules/', config.root))] },
               },
             } : {}),
           },
@@ -85,6 +89,8 @@ function notesNav() {
 }
 
 export default defineConfig({
+  // Keep local source and compiled previews out of the browser's page cache.
+  server: { headers: { 'Cache-Control': 'no-store' } },
   // Required by @astrojs/sitemap to generate absolute URLs
   site: 'https://ryanxugallery.com',
   output: 'static',

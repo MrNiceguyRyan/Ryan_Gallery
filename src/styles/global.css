@@ -2678,12 +2678,12 @@ html[data-atlas-camera='flying'] .explorer-hint[data-shown] {
   .story[data-open="landscape"] .story-open__cap--side {
     display: none;
   }
-  /* A portrait frame 01 fills the right page: its caption stands on the map
+  /* A portrait frame 01 sits on the right page: its caption stands on the map
      page, at its foot, beside the photograph. */
   .story-open__cap--side {
     position: absolute;
     right: calc(100vw - var(--open-x) + var(--sG));
-    bottom: var(--sM);
+    top: calc(var(--open-h) - 1.35em);
     z-index: 1;
     margin: 0;
     white-space: nowrap;
@@ -2734,7 +2734,7 @@ html[data-atlas-camera='flying'] .explorer-hint[data-shown] {
     grid-area: 2 / 1;
   }
   .story-slot[data-kind="QUOTE"] {
-    min-height: 52svh;
+    min-height: 20svh;
     align-items: center;
   }
   /* The screen-high landscape: flush left, over the rail (a full-bleed page
@@ -2789,7 +2789,7 @@ html[data-atlas-camera='flying'] .explorer-hint[data-shown] {
   .story-rail { display: none; }
   .story-sentinel--desk { display: none; }
   .story-sentinel--phone { display: block; }
-  /* The phone opens straight onto the stock page, then frame 01 full-bleed
+  /* The phone opens straight onto the stock page, then frame 01
      at its own ratio, its caption, and the lede on paper. */
   .story-spread {
     position: relative;
@@ -2820,47 +2820,48 @@ html[data-atlas-camera='flying'] .explorer-hint[data-shown] {
     margin: 36px 0 0;
   }
   .story-open__under { display: none; }
-  /* Every frame whole on one screen here too: a frame is never taller than
-     the screen under the running head, less its caption (a tablet held
-     upright would otherwise give a portrait full-bleed more height than it
-     has). --r is the frame's own ratio. */
+  /* Compact prints keep their original ratio and leave room to see the
+     next frame, including portraits on an upright tablet. */
   .story-fig {
-    --fit: calc((100svh - var(--story-head) - 40px) * var(--r, 1));
+    --fit: calc(min(58svh, 520px, 100svh - var(--story-head) - 40px) * var(--r, 1));
     max-width: var(--fit);
   }
   .story-fig--open {
-    width: min(100vw, var(--fit));
+    width: min(calc(100vw - 2 * var(--sM)), var(--fit));
     margin: 0 auto;
   }
-  .story-open__cap--side { margin: 8px var(--sM) 0; }
+  .story-open__cap--side {
+    width: min(calc(100vw - 2 * var(--sM)), calc(min(58svh, 520px, 100svh - var(--story-head) - 40px) * var(--open-r, 1.5)));
+    margin: 8px auto 0;
+  }
   .story-slot {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    margin-top: 52px;
+    margin-top: 24px;
     padding: 0 var(--sM);
   }
   .story-slot[data-kind="LEDE"],
   .story-slot[data-kind="LEDE2"] {
     margin-top: 0;
-    padding-top: 36px;
+    padding-top: 20px;
   }
   .story-slot > .story-fig,
   .story-slot > .story-text {
     width: 100%;
   }
-  .story-slot > * + * { margin-top: 28px; }
+  .story-slot > * + * { margin-top: 16px; }
   .story-slot > .story-text + .story-text { margin-top: 24px; }
-  /* The pull quote keeps its own air: a slot's 52px set it tight under
-     the caption above. */
+  /* The quote still marks a pause without an extra screen of paper. */
   .story-slot[data-kind="QUOTE"] {
-    margin-top: 88px;
-    padding-bottom: 36px;
+    margin-top: 36px;
+    padding-bottom: 12px;
   }
-  /* Full-bleed: the screen-high landscape, the feature, the page. */
+  /* The larger templates share the page margin and stay centred. */
   .story-slot > :is(.story-fig--screen, .story-fig--feature, .story-fig--page) {
-    width: min(100vw, var(--fit));
-    margin-left: calc((100vw - min(100vw, var(--fit))) / 2 - var(--sM));
+    width: min(calc(100vw - 2 * var(--sM)), var(--fit));
+    align-self: center;
+    margin-left: 0;
   }
   .story-slot > .story-fig--small {
     width: 58%;
@@ -2884,7 +2885,6 @@ html[data-atlas-camera='flying'] .explorer-hint[data-shown] {
     align-self: flex-start;
     margin: 16px 0 0 calc(4 * (var(--sC) + var(--sG)));
   }
-  .story-slot > :is(.story-fig--screen, .story-fig--feature, .story-fig--page) .story-cap,
   .story-fig--open + .story-cap {
     padding: 0 var(--sM);
   }
@@ -3045,7 +3045,7 @@ html[data-lang='zh'] [data-zh-scope] .story-toc__title { font-style: normal; }
     z-index: 2;
     width: var(--story-rail);
     box-sizing: border-box;
-    padding-top: 14svh;
+    padding-top: 5svh;
     pointer-events: none;
   }
   .story-toc {
@@ -3177,9 +3177,9 @@ html[data-lang='zh'] [data-zh-scope] .story-toc__title { font-style: normal; }
     font-size: 15px;
   }
   /* A part is a real pause; the frames no part holds, a quieter one. */
-  .story-slot[data-kind="CHAPTER"] { margin-top: 112px; }
-  .story-slot[data-kind="CHAPTER"][data-more] { margin-top: 72px; }
-  .story-slot[data-kind="CHAPTER"] > .story-fig { margin-top: 32px; }
+  .story-slot[data-kind="CHAPTER"] { margin-top: 80px; }
+  .story-slot[data-kind="CHAPTER"][data-more] { margin-top: 52px; }
+  .story-slot[data-kind="CHAPTER"] > .story-fig { margin-top: 24px; }
   .story-chapter__title { font-size: 30px; }
   .story-chapter .story-chapter__label { margin-bottom: 14px; }
   .story-chapter .story-chapter__intro { margin-top: 16px; }
@@ -3201,7 +3201,7 @@ html[data-lang='zh'] [data-zh-scope] .story-toc__title { font-style: normal; }
 .story-end {
   position: relative;
   box-sizing: border-box;
-  margin-top: max(68px, 10svh);
+  margin-top: clamp(32px, 4.6svh, 52px);
   background: var(--stub-paper, #30352a);
   color: var(--stub-ink);
 }
@@ -3451,7 +3451,7 @@ html[data-lang='zh'] [data-zh-scope] .story-toc__title { font-style: normal; }
     column-gap: var(--sG);
     align-content: start;
     min-height: 100svh;
-    padding: 10svh 0 max(7svh, calc(var(--story-stub-h) + var(--sM) + 40px));
+    padding: 4svh 0 max(7svh, calc(var(--story-stub-h) + var(--sM) + 40px));
   }
   /* The label stands over the plates, in their column: in the rail's
      columns it passed under the kept stub pinned there. */
@@ -3459,7 +3459,7 @@ html[data-lang='zh'] [data-zh-scope] .story-toc__title { font-style: normal; }
   .story-end__plates .story-plates { margin-top: 16px; }
   .story-end__map {
     grid-area: 2 / 5 / 3 / 10;
-    margin-top: clamp(64px, 10vh, 120px);
+    margin-top: clamp(28px, 4vh, 48px);
   }
   .story-end__facts {
     grid-area: 2 / 11 / 3 / 14;
@@ -3467,7 +3467,7 @@ html[data-lang='zh'] [data-zh-scope] .story-toc__title { font-style: normal; }
   }
   .story-end__next {
     grid-area: 3 / 5 / 4 / 14;
-    margin-top: clamp(56px, 9vh, 96px);
+    margin-top: clamp(28px, 3.5vh, 40px);
   }
   .story-end__links {
     grid-area: 4 / 5 / 5 / 14;
@@ -3477,13 +3477,13 @@ html[data-lang='zh'] [data-zh-scope] .story-toc__title { font-style: normal; }
 }
 @media (max-width: 1023.98px) {
   .story-end {
-    margin-top: 52px;
-    padding: 64px var(--sM) 72px;
+    margin-top: 24px;
+    padding: 32px var(--sM) 40px;
   }
   .story-plates { margin-top: 14px; }
-  .story-end__map { margin-top: 48px; }
-  .story-end__facts { margin-top: 32px; }
-  .story-end__next { margin-top: 56px; padding-top: 18px; }
+  .story-end__map { margin-top: 24px; }
+  .story-end__facts { margin-top: 24px; }
+  .story-end__next { margin-top: 28px; padding-top: 18px; }
   .story-next {
     flex-direction: column;
     align-items: flex-start;

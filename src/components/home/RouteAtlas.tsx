@@ -2786,7 +2786,7 @@ export default function RouteAtlas({
           plantTimers.push(window.setTimeout(() => plant(null), HOP.unplantDelay));
         }
       }
-      if (reducedMotion || next.kind === 'cut') {
+      if (reducedMotion || ['cut', 'fly'].includes(next.kind)) {
         // Values, not structure: the camera is cut there (and under a story
         // that covers the map, a cut is all anyone could see); the cover in
         // hand is the destination's at once.
@@ -2794,6 +2794,17 @@ export default function RouteAtlas({
         glideRef.current = null;
         setDockAt(null);
         endSwitch();
+        // A place click shows its photograph now, without a flight followed
+        // by a second pitch/zoom settle. The map takes its final pose once;
+        // only the photo to the left of the stub has an appearance gesture.
+        if (next.kind === 'fly' && !reducedMotion) {
+          arriveKeyRef.current += 1;
+          dockArriveRef.current = {
+            key: arriveKeyRef.current, id: destId, photoOnly: true,
+            inkAt: now,
+            ...afterOpening(now),
+          };
+        }
         map.stop();
         map.jumpTo(dest);
         const place = viewfinderPlace(index);

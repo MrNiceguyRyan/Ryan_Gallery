@@ -41,7 +41,7 @@ const story = (slug) => {
   return { collection, frames, ratios, slots: planStory(ratios, { hasQuote: QUOTED.has(slug) }) };
 };
 const written = (slots) => slots.map((s) => `${s.kind}${s.frames.length ? `[${s.frames.map((f) => f + 1).join(',')}]` : ''}`).join(' ');
-const WINDOWS = [[1728, 1000], [1280, 800], [1024, 768]];
+const WINDOWS = [[1728, 1000], [1280, 800], [1024, 768], [1024, 600], [1920, 1200]];
 
 test('frame 01 is the cover the reader clicked', () => {
   for (const collection of collections) {
@@ -127,7 +127,7 @@ test('the quote comes before Part II with a picture between; Part II never follo
   }
 });
 
-test('a story of five or more has a frame the height of the screen and a small one', () => {
+test('a story of five or more keeps a feature-sized template and a small one', () => {
   for (const { name, ratios, slots } of cases()) {
     if (ratios.length < 5) continue;
     const tall = slots.some((s) => ['SCREEN', 'PAGE'].includes(s.kind) || (s.kind === 'OPEN' && !isLandscape(ratios[0])));
@@ -136,20 +136,20 @@ test('a story of five or more has a frame the height of the screen and a small o
   }
 });
 
-test('every box is the photograph’s own shape and every in-flow frame fits on one screen', () => {
+test('every box keeps the photograph’s shape and fits the compact reading height', () => {
   for (const [W, H] of WINDOWS) {
     const g = storyGrid(W, H);
-    const hmax = H - STORY_HEAD - CAPTION_ROOM;
+    const hmax = Math.min(H * 0.66, 640, H - STORY_HEAD - CAPTION_ROOM);
     for (const { name, ratios, slots } of cases()) {
       for (const box of storyBoxes(slots, ratios, W, H)) {
         for (const f of box.frames) {
           const r = ratios[f.frame];
           assert.ok(Math.abs(f.w.v / f.h.v - r) / r < 1e-9, `${name} ${box.slot.kind} at ${W}: ratio`);
           assert.ok(f.x.v >= -0.01 && f.x.v + f.w.v <= W + 0.01, `${name} ${box.slot.kind} at ${W}: inside the window`);
-          if (box.slot.kind === 'OPEN') assert.ok(f.h.v <= H + 0.01);
+          if (box.slot.kind === 'OPEN') assert.ok(f.h.v <= Math.min(H * 0.7, 680) + 0.01);
           else assert.ok(f.h.v <= hmax + 0.01, `${name} ${box.slot.kind} at ${W}x${H}: ${f.h.v.toFixed(1)} > ${hmax}`);
-          // Frames stay out of the rail, except the screen-high landscape,
-          // which passes over it as a full-bleed page drops its folio.
+          // Frames stay out of the rail, except the left-aligned SCREEN
+          // template, which keeps its existing passage over the rail.
           if (box.slot.kind !== 'SCREEN' && box.slot.kind !== 'OPEN') assert.ok(f.x.v >= g.fieldX.v - 0.01, `${name} ${box.slot.kind} at ${W}: in the field`);
         }
       }
@@ -176,23 +176,24 @@ test('no two photographs are joined: a pair keeps its gutter, and no frame touch
   }
 });
 
-test('a portrait opener is the full height of the window; a landscape leaves paper under it', () => {
+test('both opener orientations leave paper below and keep the grow target on the right edge', () => {
   for (const [W, H] of WINDOWS) {
-    const portrait = openerRect(W, H, 2 / 3);
-    assert.ok(Math.abs(portrait.height - H) < 1e-9);
-    assert.ok(Math.abs(portrait.x + portrait.width - W) < 1e-9);
-    const landscape = openerRect(W, H, 1.5);
-    assert.ok(landscape.height <= 0.72 * H + 1e-9);
-    assert.equal(landscape.y, 0);
-    assert.ok(Math.abs(landscape.x + landscape.width - W) < 1e-9);
-    // The map page keeps at least the columns its title is set in.
-    assert.ok(portrait.mapW >= storyGrid(W, H).colX(6).v - storyGrid(W, H).G.v / 2 - 1e-9);
+    for (const ratio of [2 / 3, 1.5]) {
+      const opener = openerRect(W, H, ratio);
+      assert.ok(opener.height <= Math.min(0.7 * H, 680) + 1e-9);
+      assert.ok(opener.height > 0);
+      assert.ok(Math.abs(opener.width / opener.height - ratio) < 1e-9);
+      assert.equal(opener.y, 0);
+      assert.ok(Math.abs(opener.x + opener.width - W) < 1e-9);
+      // The map page keeps at least the columns its title is set in.
+      assert.ok(opener.mapW >= storyGrid(W, H).colX(6).v - storyGrid(W, H).G.v / 2 - 1e-9);
+    }
   }
-  // The judged numbers at 1728×1000.
+  // A landscape remains width-limited; the portrait no longer fills 1000px.
   const miami = openerRect(1728, 1000, 7728 / 5152);
   assert.deepEqual([Math.round(miami.width), Math.round(miami.height), Math.round(miami.mapW)], [1002, 668, 726]);
   const orlando = openerRect(1728, 1000, 5152 / 7728);
-  assert.deepEqual([Math.round(orlando.width), Math.round(orlando.height)], [667, 1000]);
+  assert.deepEqual([Math.round(orlando.width), Math.round(orlando.height)], [453, 680]);
 });
 
 // The server's CSS, evaluated: the grid tokens as global.css writes them.
@@ -237,27 +238,41 @@ test('the scale ladder at 1728×1000', () => {
     const { ratios, slots } = story(slug);
     for (const box of storyBoxes(slots, ratios, 1728, 1000)) for (const f of box.frames) widths.push(f.w.v);
   }
-  // The largest frame is the screen-high landscape; the range is 3.5:1 or more
-  // (it was 3.1:1 as a grid of rows).
-  assert.equal(Math.round(Math.max(...widths)), 1374);
+  // The width-limited opener is now largest; reading frames stay smaller
+  // while the editorial scale ladder retains its small photographs.
+  assert.equal(Math.round(Math.max(...widths)), 1002);
   assert.ok(Math.max(...widths) / Math.min(...widths) >= 3.5);
 });
 
-test('the rhythm is compact: slots a tenth of the screen apart, a pair a hair closer', () => {
-  // The owner (2026-09-27): the layout is right, the photographs a little
-  // closer. Between slots was max(96px, 14svh) and a pair's gutter
-  // max(48px, 4.5vw); both came in by about a quarter to a third.
+test('reading gaps stay within 32–52px while pairs keep their separation', () => {
   const at = (W, H) => storyGrid(W, H);
-  assert.equal(at(1728, 1000).gap.v, 100);
-  assert.equal(at(1280, 800).gap.v, 80);
-  assert.equal(at(1024, 600).gap.v, 68);
+  assert.equal(at(1728, 1000).gap.v, 46);
+  assert.equal(at(1280, 800).gap.v, 36.8);
+  assert.equal(at(1024, 600).gap.v, 32);
+  assert.equal(at(1920, 1200).gap.v, 52);
   assert.ok(Math.abs(at(1728, 1000).pairGap.v - 58.752) < 1e-9);
   assert.equal(at(1024, 768).pairGap.v, 36);
   for (const [W, H] of WINDOWS) {
-    const was = Math.max(96, 0.14 * H);
-    const cut = 1 - at(W, H).gap.v / was;
-    assert.ok(cut >= 0.25 && cut <= 0.35, `gap at ${W}x${H} came in by ${(cut * 100).toFixed(1)}%`);
+    assert.ok(at(W, H).gap.v >= 32 && at(W, H).gap.v <= 52);
+    assert.ok(at(W, H).gap.v < Math.max(68, 0.1 * H));
   }
+});
+
+test('introductions and chapter pauses use the compact reading rhythm', () => {
+  const slots = [
+    { kind: 'LEDE', frames: [0] },
+    { kind: 'LEDE2', frames: [0] },
+    { kind: 'PART', frames: [0] },
+    { kind: 'CHAPTER', frames: [0] },
+    { kind: 'CHAPTER', frames: [0], more: true },
+  ];
+  const [lede, band, part, chapter, more] = storyBoxes(slots, [1.5], 1728, 1000);
+  assert.equal(lede.top.v, 50);
+  assert.equal(lede.frames[0].y.v, 40);
+  assert.equal(band.top.v, 50);
+  assert.equal(part.top.v, 58);
+  assert.equal(chapter.top.v, 46 * 1.6);
+  assert.equal(more.top.v, 46 * 1.2);
 });
 
 test('captions, credits and facts', () => {

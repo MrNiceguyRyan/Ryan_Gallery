@@ -1749,7 +1749,7 @@ function MapboxMapInner({ chapters, mapboxToken }: { chapters: TravelChapter[]; 
               {mobileSheet === 'detail' && selectedChapter && (
                 <button
                   type="button"
-                  onClick={() => deselect()}
+                  onClick={(event) => deselect(event.detail === 0)}
                   className="flex w-12 shrink-0 items-center justify-center text-white/62 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#D2FF00]"
                   style={{ marginRight: 'max(0.5rem, env(safe-area-inset-right))' }}
                   aria-label={t('travel.map.sheet.closeAria', { name: pick(lang, selectedChapter.name, selectedChapter.nameZh) })}

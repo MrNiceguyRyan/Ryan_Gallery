@@ -10,18 +10,45 @@ import { COLLECTION_ZH_FIELDS, withZh } from '../../i18n/content';
 import { tr } from '../../i18n/dict';
 
 export async function getStaticPaths() {
-  const collections = await fetchSanityWithRetry(() => sanityClient.fetch<Array<{ slug: string }>>(`
-    *[_type == "collection" && defined(slug.current)] {
-      "slug": slug.current
-    }
-  `));
+  // Fetch the shared "Keep Reading" index once for this build, not once
+  // per story. Route props keep this snapshot local to getStaticPaths;
+  // a later build or dev refresh reads a fresh index.
+  const [collections, collectionIndex] = await Promise.all([
+    fetchSanityWithRetry(() => sanityClient.fetch<Array<{ slug: string }>>(`
+      *[_type == "collection" && defined(slug.current)] {
+        "slug": slug.current
+      }
+    `)),
+    fetchSanityWithRetry(() => sanityClient.fetch<Collection[]>(`
+      *[_type == "collection"] | order(year desc) {
+        _id,
+        name,
+        "slug": slug.current,
+        "coverImageUrl": coverImage.asset->url,
+        location,
+        region,
+        year,
+        routeOrder,
+        nameZh,
+        regionZh,
+        locationZh,
+        "photoCount": count(*[_type == "photo" && references(^._id)])
+      }
+    `)),
+  ]);
 
   return collections.map((c: { slug: string }) => ({
     params: { slug: c.slug },
+    props: { collectionIndex },
   }));
 }
 
+interface Props {
+  collectionIndex: Collection[];
+}
+
 const { slug } = Astro.params;
+const { collectionIndex } = Astro.props;
 
 // Frame 01 (the cover) stands in its box as its blurred thumbnail and its
 // dominant colour (coverLqip, coverColor) until its file is in: on a slow
@@ -31,8 +58,7 @@ const { slug } = Astro.params;
 // photograph twice made each standalone story pay for the entire site.
 // `region` is for the rail's kept stub, which prints the REGION the homepage
 // ticket prints (the homepage query already carries it).
-const [fetchedCollection, collectionIndex] = await Promise.all([
-  fetchSanityWithRetry(() => sanityClient.fetch<Collection | null>(`
+const fetchedCollection = await fetchSanityWithRetry(() => sanityClient.fetch<Collection | null>(`
   *[_type == "collection" && slug.current == $slug][0] {
     _id,
     name,
@@ -70,24 +96,7 @@ const [fetchedCollection, collectionIndex] = await Promise.all([
       location
     }
   }
-  `, { slug })),
-  fetchSanityWithRetry(() => sanityClient.fetch<Collection[]>(`
-    *[_type == "collection"] | order(year desc) {
-      _id,
-      name,
-      "slug": slug.current,
-      "coverImageUrl": coverImage.asset->url,
-      location,
-      region,
-      year,
-      routeOrder,
-      nameZh,
-      regionZh,
-      locationZh,
-      "photoCount": count(*[_type == "photo" && references(^._id)])
-    }
-  `)),
-]);
+  `, { slug }));
 
 // Its sub-chapters as fetched, or a STORY_CHAPTERS_SAMPLE=1 preview build's
 // placeholder ones (src/lib/storyChaptersSample.ts), as the homepage prints.

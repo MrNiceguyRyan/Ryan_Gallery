@@ -1090,6 +1090,8 @@ export interface DockArrive {
   /** A new arrival, a new key. */
   key: number;
   id: string;
+  /** Direct place selection: reveal only the photo beside the stationary stub. */
+  photoOnly?: boolean;
   /** performance.now() ms: the ticket inks in, opens, puts its tip out,
    *  and its tab and cue come in. */
   inkAt: number;

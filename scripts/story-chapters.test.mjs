@@ -280,10 +280,10 @@ test('a part is a real pause; the frames no part holds a quieter one; a portrait
     assert.deepEqual(openers.map((slot) => slot.more ?? false), [false, false, true]);
     const boxes = storyBoxes(slots, ratios, W, H).filter((box) => box.slot.kind === 'CHAPTER');
     const [portrait, landscape, more] = boxes;
-    // 2.4 gaps above a part (240px at 1000 high), a gap and a half above the rest.
-    assert.ok(Math.abs(portrait.top.v - g.gap.v * 2.4) < 1e-6, `${W}`);
-    assert.ok(Math.abs(landscape.top.v - g.gap.v * 2.4) < 1e-6, `${W}`);
-    assert.ok(Math.abs(more.top.v - g.gap.v * 1.5) < 1e-6, `${W}`);
+    // Compact chapter pauses stay distinct: 1.6 gaps above a part, 1.2 above the rest.
+    assert.ok(Math.abs(portrait.top.v - g.gap.v * 1.6) < 1e-6, `${W}`);
+    assert.ok(Math.abs(landscape.top.v - g.gap.v * 1.6) < 1e-6, `${W}`);
+    assert.ok(Math.abs(more.top.v - g.gap.v * 1.2) < 1e-6, `${W}`);
     assert.ok(portrait.top.v > more.top.v && more.top.v > g.gap.v);
     // Beside a portrait the words are the frame's height; beside a landscape
     // they are set from the top.

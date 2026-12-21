@@ -95,7 +95,18 @@ test('wiring: the atlas asks for the arriving ticket at take-off and says when i
   assert.doesNotMatch(arriveIn, /expandPlate|ticketForm|data-ticket|clip-path/, 'no ticket stage, no clip: the compositor only');
   assert.match(arriveIn, /plate\.animate\(\[\{ transform: `translate3d\(0, \$\{ARRIVAL\.risePx\}px, 0\) scale\(\$\{ARRIVAL\.riseScale\}\)` \}, \{ transform: 'translate3d\(0, 0, 0\) scale\(1\)' \}\], \{ duration: TICKET_EXPAND_MS, easing: CSS_EASE\.arrive,/);
   assert.match(arriveIn, /popTip\(play, arrive\.tipAt\)/);
-  assert.match(arriveIn, /startAt\(dock\.animate\(\[\{ opacity: 0 \}, \{ opacity: 1 \}\], \{ duration: ARRIVAL\.fadeMs,/);
+  assert.match(arriveIn, /arrive\.photoOnly && print \? print : dock/);
+  assert.match(arriveIn, /if \(!arrive\.photoOnly\) \{/);
+  assert.match(arriveIn, /duration: ARRIVAL\.fadeMs, easing: CSS_EASE\.arrive/);
+  // A place click bypasses the flight/pitch sequence. Its photo reveal
+  // starts at selection time, not at a later camera touchdown.
+  const direct = atlas.slice(atlas.indexOf("if (reducedMotion || ['cut', 'fly'].includes(next.kind))"), atlas.indexOf('const zoomNow = map.getZoom();'));
+  assert.match(direct, /photoOnly: true/);
+  assert.match(direct, /inkAt: now,/);
+  assert.match(direct, /afterOpening\(now\)/);
+  assert.match(direct, /map\.jumpTo\(dest\)/);
+  assert.match(direct, /land\(true\);\s*return;/);
+  assert.doesNotMatch(direct, /map\.(?:flyTo|easeTo)\(/);
   // Its words come in as it opens.
   assert.match(home, /arrive\.expandAt - performance\.now\(\)/);
   assert.match(home, /'--place-delay': `\$\{railDelay \+ ARRIVAL\.inkMs\}ms`/);

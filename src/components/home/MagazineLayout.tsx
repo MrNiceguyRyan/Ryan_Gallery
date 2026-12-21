@@ -2712,6 +2712,7 @@ function MagazineStory({
     '--open-x': opener ? css(opener.x) : '0px',
     '--open-w': opener ? css(opener.w) : '0px',
     '--open-h': opener ? css(opener.h) : '0px',
+    '--open-r': (ratios[0] ?? 1.5).toFixed(6),
   } as CSSProperties;
 
   const keptStubRef = useRef<HTMLDivElement>(null);
@@ -3630,7 +3631,7 @@ function MagazineStory({
                     <p className="story-cap story-open__cap font-ui"><CaptionText frames={[0]} places={places} placeZh={placeZh} /></p>
                     <Credits camera={camera} map={!!terrain} />
                   </div>
-                  {/* A portrait frame 01 fills the right page: its caption
+                  {/* A portrait frame 01 sits on the right page: its caption
                       stands on the map page beside it (the phone: under it). */}
                   <p className="story-cap story-open__cap story-open__cap--side font-ui"><CaptionText frames={[0]} places={places} placeZh={placeZh} /></p>
                 </div>
